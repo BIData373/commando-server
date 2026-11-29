@@ -5,7 +5,6 @@ import { TransformPlainToInstance } from 'class-transformer';
 import { Request } from 'express';
 import { memoryStorage } from 'multer';
 import { AddUserToContextInterceptor } from '../../common/interceptors/add-user-to-context.interceptor';
-import { SignedUrlDto } from '../s3/dto/response/signed-url.dto';
 import { CreateSourceAttachmentDto } from './dto/request/create-source-attachment.dto';
 import { GetAccessibleSourceAttachmentIdDto, GetManagerSourceAttachmentIdDto } from './dto/request/get-source-attachment-id.dto';
 import { UpdateSourceAttachmentDto } from './dto/request/update-source-attachment.dto';
@@ -50,15 +49,14 @@ export class SourceAttachmentController {
     return await this.sourceAttachmentService.findOne(id);
   }
 
-  @ApiOperation({ operationId: 'getSourceAttachmentSignedUrl' })
+  @ApiOperation({ operationId: 'downloadSourceAttachment' })
   @ApiParam({ name: 'id', type: Number })
-  @Get(':id/signed-url')
-  @ApiOkResponse({ type: SignedUrlDto })
-  @TransformPlainToInstance(SignedUrlDto)
-  async signUrl(
+  @Get(':id/file')
+  @ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+  async download(
     @Param() { context: { sourceAttachment } }: GetAccessibleSourceAttachmentIdDto
   ) {
-    return await this.sourceAttachmentService.signUrl(sourceAttachment);
+    return await this.sourceAttachmentService.download(sourceAttachment);
   }
 
   @ApiOperation({ operationId: 'updateSourceAttachment' })

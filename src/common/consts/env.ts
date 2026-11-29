@@ -29,12 +29,16 @@ export const useSSL = process.env.DB_USE_SSL === 'true'
 export const databaseUrl = process.env.DATABASE_URL!
 export const postgresPrismaUrl = process.env.POSTGRES_PRISMA_URL
 
+export const fileStorageUrl = process.env.FILE_STORAGE_URL
+export const fileStorageApiKey = process.env.FILE_STORAGE_API_KEY
+export const fileStorageAppName = process.env.FILE_STORAGE_APP_NAME
+export const fileStorageDriver = process.env.FILE_STORAGE_DRIVER === 's3' ? 's3' : 'api'
+
 export const s3Region = process.env.S3_REGION
 export const s3AccessKeyId = process.env.S3_ACCESS_KEY_ID
 export const s3SecretAccessKey = process.env.S3_SECRET_ACCESS_KEY
 export const s3Bucket = process.env.S3_BUCKET_NAME
 export const s3EndpointUrl = process.env.S3_ENDPOINT_URL
-export const s3PublicUrl = process.env.S3_PUBLIC_URL
 export const s3RejectUnauthorized = process.env.S3_REJECT_UNAUTHORIZED !== 'false'
 
 export const sendForbiddenMessages = process.env.SEND_FORBIDDEN_MESSAGES === 'true'
@@ -60,6 +64,9 @@ export const mockUpn = process.env.MOCK_UPN
 export const mockName = process.env.MOCK_NAME
 export const mockDisplayName = process.env.MOCK_DISPLAY_NAME
 export const mockIsBI = process.env.MOCK_IS_BI
+
+export const mockFileStoragePort = process.env.MOCK_FILE_STORAGE_PORT
+export const mockFileStorageDir = process.env.MOCK_FILE_STORAGE_DIR
 
 export const dbSSLCertName = process.env.DB_SSLCERT_NAME
 export const dbSSLKeyName = process.env.DB_SSLKEY_NAME

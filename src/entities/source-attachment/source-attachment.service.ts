@@ -1,9 +1,9 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import { decodeMulterFilename } from '../../common/functions/string';
+import { Injectable, StreamableFile } from '@nestjs/common';
+import { decodeMulterFilename, encodeContentDispositionFilename } from '../../common/functions/string';
 import { PrismaService } from '../../common/prisma.service';
 import { Prisma, SourceAttachment, User } from '../../types/prisma';
+import { FileStorageService } from '../file-storage/file-storage.service';
 import { viewerTypes } from '../permission/consts/permission-types';
-import { S3Service } from '../s3/s3.service';
 import { UserInfo } from '../user/types/user-info.type';
 import { CreateSourceAttachmentDto } from './dto/request/create-source-attachment.dto';
 import { UpdateSourceAttachmentDto } from './dto/request/update-source-attachment.dto';
@@ -56,17 +56,17 @@ export class SourceAttachmentService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly s3: S3Service
+    private readonly fileStorage: FileStorageService
   ) { }
 
   async upload(file: Express.Multer.File) {
-    const key = await this.s3.upload(file, SourceAttachmentService.folder);
+    const name = decodeMulterFilename(file.originalname);
+    const key = await this.fileStorage.upload(
+      { buffer: file.buffer, name, contentType: file.mimetype },
+      SourceAttachmentService.folder
+    );
 
-    if (!key) {
-      return undefined;
-    }
-
-    return { key, name: decodeMulterFilename(file.originalname) };
+    return { key, name };
   }
 
   async create(
@@ -74,13 +74,7 @@ export class SourceAttachmentService {
     file: Express.Multer.File,
     userId: number
   ) {
-    const attachment = await this.upload(file);
-
-    if (!attachment) {
-      throw new InternalServerErrorException('Attachment upload failed');
-    }
-
-    const { key, name } = attachment;
+    const { key, name } = await this.upload(file);
 
     return await this.prisma.sourceAttachment.create({
       data: {
@@ -102,8 +96,18 @@ export class SourceAttachmentService {
     });
   }
 
-  async signUrl({ key, name }: SourceAttachment) {
-    return { url: await this.s3.signUrl(key, name) };
+  async download({ key, name }: SourceAttachment) {
+    const { stream, contentType, contentLength } = await this.fileStorage.download(key);
+
+    return new StreamableFile(stream, {
+      type: contentType,
+      length: contentLength,
+      disposition: `attachment; filename*=UTF-8''${encodeContentDispositionFilename(name)}`
+    });
+  }
+
+  async deleteFile(key: string) {
+    await this.fileStorage.delete(key);
   }
 
   async update(id: number, dto: UpdateSourceAttachmentDto, updatedById: number) {
@@ -120,7 +124,7 @@ export class SourceAttachmentService {
       include: SourceAttachmentService.include
     });
 
-    await this.s3.delete(key);
+    await this.fileStorage.delete(key);
 
     return removed;
   }

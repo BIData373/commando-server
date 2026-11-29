@@ -80,14 +80,14 @@ GET {{baseUrl}}/source-attachment/{{sourceAttachmentId}}
 
 ?? status == 200
 
-### Get Source Attachment signed url
-GET {{baseUrl}}/source-attachment/{{sourceAttachmentId}}/signed-url
+### Download Source Attachment file
+GET {{baseUrl}}/source-attachment/{{sourceAttachmentId}}/file
 ...headers
 
 ?? status == 200
 
-### Get Source Attachment signed url — non-existent id (expect 400)
-GET {{baseUrl}}/source-attachment/99999/signed-url
+### Download Source Attachment file — non-existent id (expect 400)
+GET {{baseUrl}}/source-attachment/99999/file
 ...headers
 
 ?? status == 400
@@ -123,6 +123,12 @@ DELETE {{baseUrl}}/source-attachment/{{sourceAttachmentId}}
 
 ### Get Source Attachment — after delete (expect 400)
 GET {{baseUrl}}/source-attachment/{{sourceAttachmentId}}
+...headers
+
+?? status == 400
+
+### Download Source Attachment file — after delete (expect 400)
+GET {{baseUrl}}/source-attachment/{{sourceAttachmentId}}/file
 ...headers
 
 ?? status == 400

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common'
+import { BadRequestException, Injectable } from '@nestjs/common'
 import { countBy, flatMap, intersection, map, uniq } from 'lodash'
 import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
@@ -87,10 +87,6 @@ export class SourceService {
 
     const attachment = file && await this.sourceAttachmentService.upload(file)
 
-    if (aiExtraction && !attachment) {
-      throw new InternalServerErrorException('Attachment upload failed')
-    }
-
     let notStartedStatusId: number | undefined
 
     if (tasks?.length) {
@@ -155,6 +151,12 @@ export class SourceService {
       }
 
       return created
+    }).catch(async err => {
+      if (attachment) {
+        await this.sourceAttachmentService.deleteFile(attachment.key)
+      }
+
+      throw err
     })
 
     await this.prisma.userViewedTasks.createMany({
