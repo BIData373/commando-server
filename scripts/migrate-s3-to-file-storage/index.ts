@@ -4,6 +4,7 @@ import {
   databaseUrl,
   fileStorageApiKey,
   fileStorageAppName,
+  fileStorageFolder,
   fileStorageUrl,
   postgresPrismaUrl,
   s3Bucket
@@ -11,7 +12,6 @@ import {
 import { ApiFileStorageService } from '../../src/entities/file-storage/api-file-storage.service';
 import { createS3Client, S3_REQUIRED_ENV } from '../../src/entities/file-storage/functions/create-s3-client';
 import { findMissingEnv } from '../../src/entities/file-storage/functions/find-missing-env';
-import { SourceAttachmentService } from '../../src/entities/source-attachment/source-attachment.service';
 import { PrismaClient } from '../../src/types/prisma';
 import { S3_DOWNLOAD_TIMEOUT_MS, S3_KEY_PREFIX } from './consts';
 
@@ -21,7 +21,8 @@ const missing = findMissingEnv({
   ...S3_REQUIRED_ENV,
   FILE_STORAGE_URL: fileStorageUrl,
   FILE_STORAGE_API_KEY: fileStorageApiKey,
-  FILE_STORAGE_APP_NAME: fileStorageAppName
+  FILE_STORAGE_APP_NAME: fileStorageAppName,
+  FILE_STORAGE_FOLDER: fileStorageFolder
 });
 
 if (missing.length) {
@@ -71,10 +72,7 @@ async function main() {
         continue;
       }
 
-      const newKey = await fileStorage.upload(
-        { buffer, name, contentType },
-        SourceAttachmentService.folder
-      );
+      const newKey = await fileStorage.upload({ buffer, name, contentType });
 
       await prisma.sourceAttachment.update({
         where: { id },

@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
 import axios, { AxiosInstance, HttpStatusCode, isAxiosError } from 'axios'
 import { Readable } from 'node:stream'
-import { fileStorageApiKey, fileStorageAppName, fileStorageUrl } from '../../common/consts/env'
+import { fileStorageApiKey, fileStorageAppName, fileStorageFolder, fileStorageUrl } from '../../common/consts/env'
 import { FILE_STORAGE_AUTH_HEADERS, FILE_STORAGE_UPLOAD_HEADERS } from './consts/headers'
 import { FILE_STORAGE_ROUTES } from './consts/routes'
 import { FileStorageService } from './file-storage.service'
@@ -19,7 +19,8 @@ const DELETE_TIMEOUT_MS = 5_000
 const requiredEnv = {
   FILE_STORAGE_URL: fileStorageUrl,
   FILE_STORAGE_API_KEY: fileStorageApiKey,
-  FILE_STORAGE_APP_NAME: fileStorageAppName
+  FILE_STORAGE_APP_NAME: fileStorageAppName,
+  FILE_STORAGE_FOLDER: fileStorageFolder
 }
 
 @Injectable()
@@ -65,10 +66,10 @@ export class ApiFileStorageService extends FileStorageService {
     return err
   }
 
-  async upload({ buffer, name, contentType }: IFileToStore, folder: string): Promise<string> {
+  async upload({ buffer, name, contentType }: IFileToStore): Promise<string> {
     try {
       const { data } = await this.client.post<IFileStorageUploadResult>(
-        buildRoutePath(FILE_STORAGE_ROUTES.upload, { folder }),
+        buildRoutePath(FILE_STORAGE_ROUTES.upload, { folder: fileStorageFolder! }),
         buffer,
         {
           headers: {

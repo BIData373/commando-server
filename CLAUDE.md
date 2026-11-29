@@ -243,7 +243,7 @@ Always export the service. Register the module in `AppModule`'s `imports`.
 ### File storage
 
 * Inject the abstract `FileStorageService` (`upload` / `download` / `delete`). `FileStorageModule` binds it to a driver by `FILE_STORAGE_DRIVER`:
-  * `api` (default): `ApiFileStorageService`, the HTTP storage API. Routes are in `consts/routes.ts` and headers in `consts/headers.ts`. Locally it points at `npm run mock:file-storage`, which imports the same consts and interfaces.
+  * `api` (default): `ApiFileStorageService`, the HTTP storage API. Uploads go to the folder in `FILE_STORAGE_FOLDER`, which is defined in the storage system, not here. Routes are in `consts/routes.ts` and headers in `consts/headers.ts`. Locally it points at `npm run mock:file-storage`, which imports the same consts and interfaces.
   * `s3`: `S3FileStorageService`, used on Vercel NP, which has no persistent disk for the mock.
 * Both drivers map a missing file to 404 and any other failure to 503. `delete` only logs, because it runs as cleanup after the DB change.
 

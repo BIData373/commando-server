@@ -17,6 +17,7 @@ import { findMissingEnv } from './functions/find-missing-env'
 import { IFileToStore } from './interfaces/file-to-store.interface'
 import { IStoredFile } from './interfaces/stored-file.interface'
 
+const KEY_PREFIX = 'sources'
 const REQUEST_TIMEOUT_MS = 15_000
 const DELETE_TIMEOUT_MS = 5_000
 
@@ -55,8 +56,8 @@ export class S3FileStorageService extends FileStorageService {
     return err
   }
 
-  async upload({ buffer, name, contentType }: IFileToStore, folder: string): Promise<string> {
-    const key = `${folder}/${randomUUID()}${path.extname(name)}`
+  async upload({ buffer, name, contentType }: IFileToStore): Promise<string> {
+    const key = `${KEY_PREFIX}/${randomUUID()}${path.extname(name)}`
 
     try {
       await this.client.send(new PutObjectCommand({

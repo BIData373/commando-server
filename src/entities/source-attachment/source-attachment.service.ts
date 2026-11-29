@@ -10,8 +10,6 @@ import { UpdateSourceAttachmentDto } from './dto/request/update-source-attachmen
 
 @Injectable()
 export class SourceAttachmentService {
-  static readonly folder = 'sources';
-
   static readonly include = {
     createdBy: true,
     updatedBy: true
@@ -61,10 +59,7 @@ export class SourceAttachmentService {
 
   async upload(file: Express.Multer.File) {
     const name = decodeMulterFilename(file.originalname);
-    const key = await this.fileStorage.upload(
-      { buffer: file.buffer, name, contentType: file.mimetype },
-      SourceAttachmentService.folder
-    );
+    const key = await this.fileStorage.upload({ buffer: file.buffer, name, contentType: file.mimetype });
 
     return { key, name };
   }
