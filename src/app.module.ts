@@ -19,6 +19,7 @@ import { AssigneeModule } from './entities/assignee/assignee.module';
 import { MessageModule } from './entities/message/message.module';
 import { PermissionModule } from './entities/permission/permission.module';
 import { PikudModule } from './entities/pikud/pikud.module';
+import { SourceAttachmentModule } from './entities/source-attachment/source-attachment.module';
 import { SourceModule } from './entities/source/source.module';
 import { ssoParamsRoute } from './entities/sso/sso.controller';
 import { SsoModule } from './entities/sso/sso.module';
@@ -66,6 +67,7 @@ export const openApiRoute = 'open-api'
     WorkspaceRequestsModule,
     TagModule,
     SourceModule,
+    SourceAttachmentModule,
     TaskModule,
     WorkspaceStatusModule,
     AssigneeModule,

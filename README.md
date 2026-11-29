@@ -80,6 +80,7 @@ auth.
 | `npm run db:push --env=<env>` | Push the schema without a migration (throwaway DBs only) |
 | `npm run db:seed --env=<env>` | Seed the DB. Add `-- --overload` (optionally `--tasks=N --assignees=N`) to generate bulk data for perf testing |
 | `npm run mock:sso --env=<env>` | Local SSO server on `http://localhost:4000/sso` |
+| `npm run mock:file-storage --env=<env>` | Mock file storage API on `http://localhost:4100`, files kept in `tmp/mock-file-storage/` |
 | `npm run mermaid` | Regenerate the ERD from the Prisma schema |
 
 There is no automated test suite (`npm test` is a placeholder). Endpoints are exercised manually with the httpYac
@@ -95,6 +96,7 @@ There is no automated test suite (`npm test` is a placeholder). Endpoints are ex
 ├── prisma/seed.ts          # DB seed
 ├── prisma.config.ts        # schema = src/entities/, migrations = migrations/
 ├── scripts/mock-sso/       # Local SSO server
+├── scripts/mock-file-storage/ # Mock file storage API
 ├── tools/                  # ERD generator
 ├── global.http             # Shared httpYac vars/headers
 └── src/
@@ -120,7 +122,8 @@ All variables are read in `src/common/consts/env.ts` (nowhere else) and document
 | Server | `NODE_ENV`, `ENVIRONMENT`, `SERVER_PREFIX`, `PORT`, `SWAGGER_ENABLED`, `STATIC_TOKEN` |
 | Database | `DATABASE_URL`, `POSTGRES_PRISMA_URL`, `DB_USE_SSL`, `DB_SSLCERT_*`, `DB_SSLKEY_*` |
 | SSO | `VITE_USE_SSO`, `SSO_CLIENT_ID`, `SSO_CLIENT_SECRET`, `SSO_CODE_ISSUER`, `SSO_REDIRECT_URI`, `SSO_SITE` |
-| S3 | `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`, `S3_ENDPOINT_URL`, `S3_PUBLIC_URL`, `S3_REJECT_UNAUTHORIZED` |
+| File storage | `FILE_STORAGE_DRIVER` (`api` default, `s3`), `FILE_STORAGE_URL`, `FILE_STORAGE_API_KEY`, `FILE_STORAGE_APP_NAME`, `FILE_STORAGE_FOLDER`, `MOCK_FILE_STORAGE_PORT`, `MOCK_FILE_STORAGE_DIR` |
+| S3 | `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_BUCKET_NAME`, `S3_ENDPOINT_URL`, `S3_REJECT_UNAUTHORIZED` (used by the `s3` file storage driver and the migration script) |
 | Redis (socket.io) | `USE_REDIS`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_USERNAME`, `REDIS_PASSWORD`, `REDIS_SOCKET_PREFIX` |
 | RabbitMQ / task runner | `TASK_RUNNER_ENABLED`, `RABBITMQ_*` |
 | Mirage | `MIRAGE_ENABLED`, `MIRAGE_URL`, `MIRAGE_KEY`, `MIRAGE_VERSION` |

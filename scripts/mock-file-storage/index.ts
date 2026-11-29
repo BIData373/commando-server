@@ -1,0 +1,104 @@
+import express, { NextFunction, Request, Response } from 'express';
+import { FILE_STORAGE_UPLOAD_HEADERS } from '../../src/entities/file-storage/consts/headers';
+import { FILE_STORAGE_ROUTES } from '../../src/entities/file-storage/consts/routes';
+import { IFileStorageUploadResult } from '../../src/entities/file-storage/interfaces/file-storage-upload-result.interface';
+import { IPatchFsEntriesBody } from '../../src/entities/file-storage/interfaces/patch-fs-entries-body.interface';
+import { DEFAULT_CONTENT_TYPE, MAX_UPLOAD_BYTES, PORT, STORAGE_DIR } from './consts';
+import { findFile, initStorage, patchEntry, saveFile } from './storage';
+
+const app = express();
+
+app.use(express.json());
+
+app.post(
+  FILE_STORAGE_ROUTES.upload,
+  express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }),
+  async (req, res) => {
+    const encodedName = req.header(FILE_STORAGE_UPLOAD_HEADERS.fileName);
+    const contentType = req.header(FILE_STORAGE_UPLOAD_HEADERS.fileType);
+    const contentLength = Number(req.header(FILE_STORAGE_UPLOAD_HEADERS.contentLength));
+    const buffer: unknown = req.body;
+
+    if (!encodedName || !contentType) {
+      res.status(400).json({
+        message: `Missing "${FILE_STORAGE_UPLOAD_HEADERS.fileName}" or "${FILE_STORAGE_UPLOAD_HEADERS.fileType}" header`
+      });
+      return;
+    }
+
+    if (!Buffer.isBuffer(buffer) || !buffer.length) {
+      res.status(400).json({ message: 'Missing file body' });
+      return;
+    }
+
+    if (contentLength !== buffer.length) {
+      res.status(400).json({
+        message: `"${FILE_STORAGE_UPLOAD_HEADERS.contentLength}" is ${contentLength}, body is ${buffer.length} bytes`
+      });
+      return;
+    }
+
+    const name = decodeURIComponent(encodedName);
+    const id = await saveFile({ buffer, name, contentType }, String(req.params.folder));
+    console.log(`[MockFileStorage] Stored ${id} (${name}, ${buffer.length} bytes)`);
+
+    const result: IFileStorageUploadResult = { id };
+    res.status(201).json(result);
+  }
+);
+
+app.get(FILE_STORAGE_ROUTES.download, async (req, res) => {
+  const file = await findFile(String(req.params.key));
+
+  if (!file) {
+    res.status(404).json({ message: 'File not found' });
+    return;
+  }
+
+  res.setHeader('Content-Type', file.contentType || DEFAULT_CONTENT_TYPE);
+  res.setHeader('Content-Length', file.size);
+  file.open().pipe(res);
+});
+
+app.patch(FILE_STORAGE_ROUTES.patchEntries, async (req: Request<unknown, unknown, IPatchFsEntriesBody>, res) => {
+  const entries = req.body?.fsEntriesToUpdate;
+
+  if (!Array.isArray(entries)) {
+    res.status(400).json({ message: 'Missing "fsEntriesToUpdate"' });
+    return;
+  }
+
+  const notFound: string[] = [];
+
+  for (const { fsEntryId, fieldsToPatch } of entries) {
+    const patched = await patchEntry(String(fsEntryId), fieldsToPatch ?? {});
+
+    if (patched) {
+      console.log(`[MockFileStorage] Patched ${fsEntryId}`, fieldsToPatch);
+    } else {
+      notFound.push(String(fsEntryId));
+    }
+  }
+
+  if (notFound.length) {
+    res.status(404).json({ message: `File(s) not found: ${notFound.join(', ')}` });
+    return;
+  }
+
+  res.sendStatus(204);
+});
+
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('[MockFileStorage] Error: ', err);
+
+  if (!res.headersSent) {
+    res.status(500).json({ message: err instanceof Error ? err.message : 'Internal error' });
+  }
+});
+
+initStorage().then(() => {
+  app.listen(PORT, () => {
+    console.log(`Mock file storage on http://localhost:${PORT}`);
+    console.log(`Storing files in ${STORAGE_DIR}`);
+  });
+});
