@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, map, uniq } from 'lodash'
+import { countBy, flatMap, groupBy, intersection, map, uniq } from 'lodash'
 import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
 import { decodeMulterFilename } from '../../common/functions/string'
 import { renderTemplate } from '../../common/functions/template'
@@ -30,11 +30,7 @@ export class SourceService {
     },
     createdBy: true,
     updatedBy: true,
-    deletedBy: true,
-    tasks: {
-      where: { deletedAt: null },
-      select: { status: { select: { type: true } } }
-    }
+    deletedBy: true
   } satisfies Prisma.SourceInclude;
 
   static readonly tasksCountsKeys = {
@@ -42,17 +38,6 @@ export class SourceService {
     IN_PROGRESS: 'in_progress',
     COMPLETED: 'done'
   } satisfies Record<WorkspaceStatusType, keyof TasksCountsDto>;
-
-  static withTasksCounts<T extends { tasks: { status: { type: WorkspaceStatusType } }[] }>({ tasks, ...source }: T) {
-    const tasksCounts: TasksCountsDto = {
-      not_started: 0,
-      in_progress: 0,
-      done: 0,
-      ...countBy(tasks, ({ status }) => SourceService.tasksCountsKeys[status.type])
-    }
-
-    return { ...source, tasksCounts }
-  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -62,6 +47,41 @@ export class SourceService {
     private readonly taskService: TaskService,
     private readonly messageRelayService: MessageRelayService,
   ) { }
+
+  // A single DB-side groupBy (sourceId, statusId) instead of loading every task of every source.
+  // groupBy can't group by a relation field, so the status types are resolved with one extra lookup.
+  async withTasksCounts<T extends { id: number }>(sources: T[], db: Prisma.TransactionClient = this.prisma) {
+    if (!sources.length) return []
+
+    const rows = await db.task.groupBy({
+      by: ['sourceId', 'statusId'],
+      where: { sourceId: { in: map(sources, 'id') }, deletedAt: null },
+      _count: { _all: true }
+    })
+
+    const statuses = await db.workspaceStatus.findMany({
+      where: { id: { in: uniq(map(rows, 'statusId')) } },
+      select: { id: true, type: true }
+    })
+    const typeByStatusId = new Map(statuses.map(({ id, type }) => [id, type]))
+    const rowsBySourceId = groupBy(rows, 'sourceId')
+
+    return sources.map(source => {
+      const tasksCounts: TasksCountsDto = { not_started: 0, in_progress: 0, done: 0 }
+
+      for (const { statusId, _count } of rowsBySourceId[source.id] ?? []) {
+        const status = typeByStatusId.get(statusId)!
+        tasksCounts[SourceService.tasksCountsKeys[status]] += _count._all
+      }
+
+      return { ...source, tasksCounts }
+    })
+  }
+
+  async withTasksCount<T extends { id: number }>(source: T, db?: Prisma.TransactionClient) {
+    const [result] = await this.withTasksCounts([source], db)
+    return result
+  }
 
   async sendTaskCreatedNotifications(
     { title: workspaceTitle, chatNotification, mailNotification }: Workspace,
@@ -149,7 +169,7 @@ export class SourceService {
         },
         include: {
           ...SourceService.include,
-          tasks: { include: { status: { select: { type: true } } } }
+          tasks: { select: { id: true } }
         }
       })
 
@@ -175,7 +195,8 @@ export class SourceService {
     this.sendNotificationsForNewTasks((tasks ?? []).map(t => map(t.assignees ?? [], 'id')), workspaceId, dto.name, dto.date)
       .catch(e => console.error('Failed to send task created notifications:', e))
 
-    return SourceService.withTasksCounts(source)
+    const { tasks: _tasks, ...sourceWithoutTasks } = source
+    return this.withTasksCount(sourceWithoutTasks)
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
@@ -227,7 +248,7 @@ export class SourceService {
       include: SourceService.include
     })
 
-    return sources.map(SourceService.withTasksCounts)
+    return this.withTasksCounts(sources)
   }
 
   async findOne(id: number, user: User) {
@@ -247,7 +268,7 @@ export class SourceService {
 
     const tasks = await this.taskService.findFormattedBySource(source.id, workspace, user)
 
-    return { ...SourceService.withTasksCounts(source), tasks }
+    return { ...await this.withTasksCount(source), tasks }
   }
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
@@ -307,7 +328,7 @@ export class SourceService {
           await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, draftTasks.length)
         }
 
-        return SourceService.withTasksCounts(await tx.source.update({
+        return this.withTasksCount(await tx.source.update({
           where: { id },
           data: {
             ...dto,
@@ -320,11 +341,11 @@ export class SourceService {
             })
           },
           include: SourceService.include
-        }))
+        }), tx)
       })
     }
 
-    return SourceService.withTasksCounts(await this.prisma.source.update({
+    return this.withTasksCount(await this.prisma.source.update({
       where: { id },
       data: {
         ...dto,
@@ -354,11 +375,11 @@ export class SourceService {
       include: SourceService.include
     })
     this.taskRunner.sendTask('vector.process_document', [source.id])
-    return SourceService.withTasksCounts(updatedSource)
+    return this.withTasksCount(updatedSource)
   }
 
   async remove(id: number, deletedById: number) {
-    return SourceService.withTasksCounts(await this.prisma.source.update({
+    return this.withTasksCount(await this.prisma.source.update({
       where: { id },
       data: { deletedAt: new Date(), deletedById },
       include: SourceService.include
