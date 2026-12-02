@@ -20,14 +20,14 @@ model Assignee {
   updatedById Int  @map("updated_by")
   updatedBy   User @relation("assignee_updated_by", fields: [updatedById], references: [id])
 
-  deletedById Int? @map("deleted_by")
+  deletedById Int?  @map("deleted_by")
   deletedBy   User? @relation("assignee_deleted_by", fields: [deletedById], references: [id])
 
   archivedWorkspaceAssigneeTask ArchivedWorkspaceAssigneeTask[]
-  archivedUserAssigneeTask ArchivedUserAssigneeTask[]
-  users        AssigneeUser[]
-  taskStatuses AssigneeTaskStatus[]
-  assigneeGroups AssigneeGroup[] @relation("assignee_groups_assignees")
+  archivedUserAssigneeTask      ArchivedUserAssigneeTask[]
+  users                         AssigneeUser[]
+  taskStatuses                  AssigneeTaskStatus[]
+  assigneeGroups                AssigneeGroup[]                 @relation("assignee_groups_assignees")
 
   @@map("assignees")
 }
