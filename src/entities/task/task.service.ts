@@ -714,6 +714,7 @@ export class TaskService {
     updatedById: number
   ) {
     const hasAssignees = assignees !== undefined && assignees.length > 0
+    const assigneeIds = assignees?.map(({ id }) => id) ?? []
 
     const [notStartedStatus] = hasAssignees
       ? await this.findDefaultStatusInWorkspaces(workspaceId)
@@ -721,28 +722,23 @@ export class TaskService {
 
     return await this.prisma.$transaction(async tx => {
       if (assignees !== undefined) {
-        await TaskService.detachAssigneesTx(tx, id, assignees.map(a => a.id))
+        await TaskService.detachAssigneesTx(tx, id, assigneeIds)
       }
 
-      const currentStatusIds: Record<number, number | undefined> = hasAssignees
-        ? mapValues(
-          keyBy(
-            await tx.assigneeTaskStatus.findMany({
-              where: { taskId: id, assigneeId: { in: assignees.map(a => a.id) } },
-              select: { assigneeId: true, statusId: true }
-            }),
-            'assigneeId'
-          ),
-          'statusId'
-        )
-        : {}
+      const currentStatuses = hasAssignees
+        ? await tx.assigneeTaskStatus.findMany({
+          where: { taskId: id, assigneeId: { in: assigneeIds } },
+          select: { assigneeId: true, statusId: true }
+        })
+        : []
+      const currentStatusIds = new Map(currentStatuses.map(({ assigneeId, statusId }) => [assigneeId, statusId]))
 
       // Only the statuses of the assignees sent are touched, so the others keep their own updatedAt/By
       const assigneeStatuses = assignees && {
         deleteMany: !hasAssignees
           ? {}
           : {
-            assigneeId: { notIn: assignees.map(a => a.id) }
+            assigneeId: { notIn: assigneeIds }
           },
         ...(hasAssignees && {
           upsert: assignees.map(({
@@ -762,7 +758,7 @@ export class TaskService {
               assigneeId,
               description,
               statusId: assigneeStatusId,
-              ...(assigneeStatusId !== undefined && assigneeStatusId !== currentStatusIds[assigneeId] && {
+              ...(assigneeStatusId !== undefined && assigneeStatusId !== currentStatusIds.get(assigneeId) && {
                 statusUpdatedAt: new Date()
               }),
               updatedById
