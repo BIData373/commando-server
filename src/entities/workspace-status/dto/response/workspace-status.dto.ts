@@ -1,13 +1,10 @@
 import { Exclude } from 'class-transformer';
 import { ExposeProperty } from '../../../../common/decorators/expose-property.decorator';
-import { PartialMetaFieldsDto } from '../../../../common/dto/response/partial-meta-fields.dto';
+import { IdDto } from '../../../../common/dto/response/id.dto';
 import { WorkspaceStatusType } from '../../../../types/prisma/client';
 
 @Exclude()
-export class WorkspaceStatusDto extends PartialMetaFieldsDto {
-  @ExposeProperty()
-  id: number;
-
+export class WorkspaceStatusDto extends IdDto {
   @ExposeProperty()
   name: string;
 

@@ -20,5 +20,9 @@ export class TaskRowDto extends TaskFieldsDto {
     otherAssignees: AssigneeStatusDto[]
 
     @ExposeProperty({ type: Date, nullable: true })
+    @Type(() => Date)
+    statusUpdatedAt?: Date
+
+    @ExposeProperty({ type: Date, nullable: true })
     personalArchivedAt: Date | null
 }

@@ -55,11 +55,7 @@ export class WorkspaceService {
         updatedById: userId,
         workspaceStatuses: {
           createMany: {
-            data: DEFAULT_STATUSES.map((s) => ({ 
-              ...s, 
-              createdById: userId, 
-              updatedById: userId 
-            }))
+            data: DEFAULT_STATUSES
           }
         }
       },

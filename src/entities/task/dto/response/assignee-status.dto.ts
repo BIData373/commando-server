@@ -13,6 +13,10 @@ export class AssigneeStatusDto {
     @Type(() => WorkspaceStatusDto)
     status: WorkspaceStatusDto
 
+    @ExposeProperty({ type: Date })
+    @Type(() => Date)
+    statusUpdatedAt: Date
+
     @ExposeProperty()
     description: string
 
