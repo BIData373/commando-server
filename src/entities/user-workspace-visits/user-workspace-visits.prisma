@@ -1,11 +1,11 @@
 model UserWorkspaceVisits {
-    userId Int @map("user_id")
-    workspaceId Int @map("workspace_id")
-    visitedAt DateTime @map("visited_at") @default(now())
+  userId      Int      @map("user_id")
+  workspaceId Int      @map("workspace_id")
+  visitedAt   DateTime @default(now()) @map("visited_at")
 
-    user User @relation(fields: [userId], references: [id])
-    workspace Workspace @relation(fields: [workspaceId], references: [id])
+  user      User      @relation(fields: [userId], references: [id])
+  workspace Workspace @relation(fields: [workspaceId], references: [id])
 
-    @@id([userId, workspaceId])
-    @@map("user_workspace_visits")
+  @@id([userId, workspaceId])
+  @@map("user_workspace_visits")
 }

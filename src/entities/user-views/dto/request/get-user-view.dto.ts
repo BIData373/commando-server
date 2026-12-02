@@ -4,8 +4,7 @@ import { GetOptionalViewerWorkspaceIdFieldDto } from '../../../workspace/dto/req
 import { Device } from '../../enum/device';
 
 export class GetUserViewDto extends GetOptionalViewerWorkspaceIdFieldDto {
-
-    @ApiProperty({ enum: Device, enumName: 'Device' })
-    @IsEnum(Device)
-    device: Device;
+  @ApiProperty({ enum: Device, enumName: 'Device' })
+  @IsEnum(Device)
+  device: Device;
 }

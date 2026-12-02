@@ -1,6 +1,6 @@
 model User {
-  id  Int    @id @default(autoincrement())
-  upn String @unique
+  id                    Int       @id @default(autoincrement())
+  upn                   String    @unique
   personalAreaEnteredAt DateTime? @map("personal_area_entered_at")
 
   /// [UserInfo]
@@ -8,14 +8,14 @@ model User {
 
   hasOnboarded Boolean @default(false) @map("has_onboarded")
 
-  userWorkspaceVisits UserWorkspaceVisits[]
-  userViewedTasks UserViewedTasks[]
+  userWorkspaceVisits      UserWorkspaceVisits[]
+  userViewedTasks          UserViewedTasks[]
   archivedUserAssigneeTask ArchivedUserAssigneeTask[]
-  assignees   AssigneeUser[]
-  permissions Permission[]
-  history     TaskHistory[]
-  messages    Message[]     @relation("message_user")
-  userViews   UserView[]
+  assignees                AssigneeUser[]
+  permissions              Permission[]
+  history                  TaskHistory[]
+  messages                 Message[]                  @relation("message_user")
+  userViews                UserView[]
 
   createdAssignees Assignee[] @relation("assignee_created_by")
   updatedAssignees Assignee[] @relation("assignee_updated_by")
