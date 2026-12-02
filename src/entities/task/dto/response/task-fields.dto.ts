@@ -44,6 +44,10 @@ export class TaskFieldsDto extends IdMetaFieldsDto {
   @Type(() => WorkspaceStatusDto)
   status: WorkspaceStatusDto;
 
+  @ExposeProperty({ type: Date })
+  @Type(() => Date)
+  statusUpdatedAt: Date;
+
   @ExposeProperty({ type: SourceDto, nullable: true })
   @Type(() => SourceDto)
   source: SourceDto | null;

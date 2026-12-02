@@ -709,51 +709,63 @@ export class TaskService {
   }
 
   async update(
-    { id, workspaceId }: Task,
+    { id, workspaceId, statusId: currentStatusId }: Task,
     { assignees, tags, context, sourceId, statusId, ...dto }: UpdateTaskDto,
     updatedById: number
   ) {
     const hasAssignees = assignees !== undefined && assignees.length > 0
+    const assigneeIds = assignees?.map(({ id }) => id) ?? []
 
     const [notStartedStatus] = hasAssignees
       ? await this.findDefaultStatusInWorkspaces(workspaceId)
       : [null]
 
-    // Only the statuses of the assignees sent are touched, so the others keep their own updatedAt/By
-    const assigneeStatuses = assignees && {
-      deleteMany: !hasAssignees
-        ? {}
-        : {
-          assigneeId: { notIn: assignees.map(a => a.id) }
-        },
-      ...(hasAssignees && {
-        upsert: assignees.map(({
-          id: assigneeId,
-          description,
-          statusId: assigneeStatusId
-        }) => ({
-          where: { taskId_assigneeId: { taskId: id, assigneeId } },
-          create: {
-            assigneeId,
-            description,
-            statusId: assigneeStatusId ?? notStartedStatus!.id,
-            createdById: updatedById,
-            updatedById
-          },
-          update: {
-            assigneeId,
-            description,
-            statusId: assigneeStatusId,
-            updatedById
-          }
-        }))
-      })
-    } satisfies Prisma.AssigneeTaskStatusUncheckedUpdateManyWithoutTaskNestedInput | undefined
-
     return await this.prisma.$transaction(async tx => {
       if (assignees !== undefined) {
-        await TaskService.detachAssigneesTx(tx, id, assignees.map(a => a.id))
+        await TaskService.detachAssigneesTx(tx, id, assigneeIds)
       }
+
+      const currentStatuses = hasAssignees
+        ? await tx.assigneeTaskStatus.findMany({
+          where: { taskId: id, assigneeId: { in: assigneeIds } },
+          select: { assigneeId: true, statusId: true }
+        })
+        : []
+      const currentStatusIds = new Map(currentStatuses.map(({ assigneeId, statusId }) => [assigneeId, statusId]))
+
+      // Only the statuses of the assignees sent are touched, so the others keep their own updatedAt/By
+      const assigneeStatuses = assignees && {
+        deleteMany: !hasAssignees
+          ? {}
+          : {
+            assigneeId: { notIn: assigneeIds }
+          },
+        ...(hasAssignees && {
+          upsert: assignees.map(({
+            id: assigneeId,
+            description,
+            statusId: assigneeStatusId
+          }) => ({
+            where: { taskId_assigneeId: { taskId: id, assigneeId } },
+            create: {
+              assigneeId,
+              description,
+              statusId: assigneeStatusId ?? notStartedStatus!.id,
+              createdById: updatedById,
+              updatedById
+            },
+            update: {
+              assigneeId,
+              description,
+              statusId: assigneeStatusId,
+              ...(assigneeStatusId !== undefined && assigneeStatusId !== currentStatusIds.get(assigneeId) && {
+                statusUpdatedAt: new Date()
+              }),
+              updatedById
+            }
+          }))
+        })
+      } satisfies Prisma.AssigneeTaskStatusUncheckedUpdateManyWithoutTaskNestedInput | undefined
 
       const updatedTask = await tx.task.update({
         where: { id },
@@ -761,6 +773,9 @@ export class TaskService {
           ...dto,
           sourceId,
           statusId,
+          ...(statusId !== undefined && statusId !== currentStatusId && {
+            statusUpdatedAt: new Date()
+          }),
           assigneeStatuses,
           ...(hasAssignees && { archivedAt: null }),
           ...(tags !== undefined && {

@@ -27,10 +27,21 @@ export class AssigneeTaskStatusService {
     return await this.prisma.$transaction(async tx => {
       await TaskService.clearWholeTaskArchiveTx(tx, taskId, userId)
 
+      const current = await tx.assigneeTaskStatus.findUnique({
+        where: { taskId_assigneeId: { taskId, assigneeId } },
+        select: { statusId: true }
+      })
+
       return await tx.assigneeTaskStatus.upsert({
         where: { taskId_assigneeId: { taskId, assigneeId } },
         create: { taskId, assigneeId, ...dto, createdById: userId, updatedById: userId },
-        update: { taskId, assigneeId, ...dto, updatedById: userId },
+        update: {
+          taskId,
+          assigneeId,
+          ...dto,
+          ...(current?.statusId !== dto.statusId && { statusUpdatedAt: new Date() }),
+          updatedById: userId
+        },
         include: AssigneeTaskStatusService.include
       });
     })
