@@ -208,6 +208,7 @@ COMPLETED COMPLETED
     Int workspace_id 
     Int source_id "❓"
     Int status_id 
+    DateTime status_updated_at 
     }
   
 

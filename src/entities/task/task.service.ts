@@ -709,7 +709,7 @@ export class TaskService {
   }
 
   async update(
-    { id, workspaceId }: Task,
+    { id, workspaceId, statusId: currentStatusId }: Task,
     { assignees, tags, context, sourceId, statusId, ...dto }: UpdateTaskDto,
     updatedById: number
   ) {
@@ -773,6 +773,9 @@ export class TaskService {
           ...dto,
           sourceId,
           statusId,
+          ...(statusId !== undefined && statusId !== currentStatusId && {
+            statusUpdatedAt: new Date()
+          }),
           assigneeStatuses,
           ...(hasAssignees && { archivedAt: null }),
           ...(tags !== undefined && {
