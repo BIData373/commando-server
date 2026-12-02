@@ -116,6 +116,7 @@ COMPLETED COMPLETED
     Int task_id 
     Int assignee_id 
     Int status_id 
+    DateTime status_updated_at 
     DateTime created_at 
     DateTime updated_at 
     Int created_by 
@@ -214,6 +215,7 @@ COMPLETED COMPLETED
     Int workspace_id 
     Int source_id "❓"
     Int status_id 
+    DateTime status_updated_at 
     }
   
 

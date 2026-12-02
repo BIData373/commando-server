@@ -1,7 +1,7 @@
 # @import ../../../global.http
 
-### Upsert User View — valid payload (desktop)
-PATCH {{baseUrl}}/user-views
+### Upsert User View — valid payload
+PUT {{baseUrl}}/user-views
 ...headers
 
 {
@@ -55,7 +55,7 @@ PATCH {{baseUrl}}/user-views
 ?? status == 200
 
 ### Upsert User View — missing required field (expect 400)
-PATCH {{baseUrl}}/user-views
+PUT {{baseUrl}}/user-views
 ...headers
 
 {
@@ -77,7 +77,7 @@ GET {{baseUrl}}/user-views?workspaceId={{workspaceId}}&device=MOBILE
 ?? status == 200
 
 ### Upsert User View — updated values (desktop)
-PATCH {{baseUrl}}/user-views
+PUT {{baseUrl}}/user-views
 ...headers
 
 {
