@@ -74,8 +74,8 @@ export class SourceService {
     }))
   }
 
-  async withTasksCount<T extends { id: number}>(source: T, workspaceId: number, db?: Prisma.TransactionClient) {
-    const [result] = await this.withTasksCounts([source], workspaceId, source.id, db)
+  async withTasksCount(source: Source, db?: Prisma.TransactionClient) {
+    const [result] = await this.withTasksCounts([source], source.workspaceId, source.id, db)
     return result
   }
 
@@ -192,7 +192,7 @@ export class SourceService {
       .catch(e => console.error('Failed to send task created notifications:', e))
 
     const { tasks: _tasks, ...sourceWithoutTasks } = source
-    return this.withTasksCount(sourceWithoutTasks, workspaceId)
+    return this.withTasksCount(sourceWithoutTasks)
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
@@ -264,7 +264,7 @@ export class SourceService {
 
     const tasks = await this.taskService.findFormattedBySource(source.id, workspace, user)
 
-    return { ...await this.withTasksCount(source, workspace.id), tasks }
+    return { ...await this.withTasksCount(source), tasks }
   }
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
@@ -324,7 +324,7 @@ export class SourceService {
           await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, draftTasks.length)
         }
 
-        return this.withTasksCount(await tx.source.update({
+        const updatedSource = await tx.source.update({
           where: { id },
           data: {
             ...dto,
@@ -337,11 +337,13 @@ export class SourceService {
             })
           },
           include: SourceService.include
-        }), workspaceId, tx)
+        })
+
+        return this.withTasksCount(updatedSource, tx)
       })
     }
 
-    return this.withTasksCount(await this.prisma.source.update({
+    const updatedSource = await this.prisma.source.update({
       where: { id },
       data: {
         ...dto,
@@ -354,7 +356,9 @@ export class SourceService {
         })
       },
       include: SourceService.include
-    }), workspaceId)
+    })
+    
+    return this.withTasksCount(updatedSource)
   }
 
   async extract(source: Source) {
@@ -371,7 +375,7 @@ export class SourceService {
       include: SourceService.include
     })
     this.taskRunner.sendTask('vector.process_document', [source.id])
-    return this.withTasksCount(updatedSource, source.workspaceId)
+    return this.withTasksCount(updatedSource)
   }
 
   async remove(id: number, deletedById: number) {
@@ -381,7 +385,7 @@ export class SourceService {
       include: SourceService.include
     })
 
-    return this.withTasksCount(source, source.workspaceId)
+    return this.withTasksCount(source)
   }
 
   async processAiResult(source: Source, dto: GetAIExtractionCallbackDto) {
