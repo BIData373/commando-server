@@ -17,7 +17,7 @@ import { WorkspaceService } from '../workspace/workspace.service'
 import { CreateSourceDto } from './dto/request/create-source.dto'
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto'
 import { UpdateSourceDto } from './dto/request/update-source.dto'
-import { SourceDto } from './dto/response/source.dto'
+import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto'
 import { SourceIdWithTaskCounts } from './types/source-id-with-task-counts.type'
 import { SourcePayload } from './types/source-payload.type'
 
@@ -80,7 +80,7 @@ export class SourceService {
     return sources.map(source => ({
       ...source,
       taskCounts: countsBySourceId[source.id].taskCounts
-    })) satisfies SourceDto[]
+    })) satisfies SourceWithTaskCountsDto[]
   }
 
   async withTasksCount(source: SourcePayload, db?: Prisma.TransactionClient) {

@@ -3,7 +3,6 @@ import { ExposeProperty } from '../../../../common/decorators/expose-property.de
 import { IdMetaFieldsDto } from '../../../../common/dto/response/id-meta-fields.dto';
 import { ExtractionStatus } from '../../../../types/prisma';
 import { TagDto } from '../../../tag/dto/response/tag.dto';
-import { TaskCountsDto } from './task-counts.dto';
 
 @Exclude()
 export class SourceDto extends IdMetaFieldsDto {
@@ -31,8 +30,4 @@ export class SourceDto extends IdMetaFieldsDto {
   @ExposeProperty({ type: [TagDto] })
   @Type(() => TagDto)
   tags: TagDto[];
-
-  @ExposeProperty({ type: TaskCountsDto })
-  @Type(() => TaskCountsDto)
-  taskCounts: TaskCountsDto;
 }
