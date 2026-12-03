@@ -1,11 +1,11 @@
 model UserViewedTasks {
-    userId Int  @map("user_id")
-    taskId Int  @map("task_id")
-    viewedAt DateTime @map("viewed_at") @default(now())
+  userId   Int      @map("user_id")
+  taskId   Int      @map("task_id")
+  viewedAt DateTime @default(now()) @map("viewed_at")
 
-    user User @relation(fields: [userId], references: [id])
-    task Task @relation(fields: [taskId], references: [id])
+  user User @relation(fields: [userId], references: [id])
+  task Task @relation(fields: [taskId], references: [id])
 
-    @@id([userId, taskId])
-    @@map("user_viewed_tasks")
+  @@id([userId, taskId])
+  @@map("user_viewed_tasks")
 }

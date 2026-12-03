@@ -22,22 +22,22 @@ model Workspace {
   updatedById Int  @map("updated_by")
   updatedBy   User @relation("workspace_updated_by", fields: [updatedById], references: [id])
 
-  deletedById Int? @map("deleted_by")
+  deletedById Int?  @map("deleted_by")
   deletedBy   User? @relation("workspace_deleted_by", fields: [deletedById], references: [id])
 
   pikudId Int   @map("pikud_id")
   pikud   Pikud @relation(fields: [pikudId], references: [id])
 
   userWorkspaceVisits UserWorkspaceVisits[]
-  tags              Tag[]
-  tasks             Task[]
-  workspaceStatuses WorkspaceStatus[]
-  permissions       Permission[]
-  tasksHistory      TaskHistory[]
-  sources           Source[]
-  assignees         Assignee[]
-  assigneeGroups    AssigneeGroup[]
-  userViews         UserView[]
+  tags                Tag[]
+  tasks               Task[]
+  workspaceStatuses   WorkspaceStatus[]
+  permissions         Permission[]
+  tasksHistory        TaskHistory[]
+  sources             Source[]
+  assignees           Assignee[]
+  assigneeGroups      AssigneeGroup[]
+  userViews           UserView[]
 
   @@map("workspaces")
 }

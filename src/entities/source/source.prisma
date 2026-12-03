@@ -20,7 +20,7 @@ model Source {
   updatedById Int  @map("updated_by")
   updatedBy   User @relation("source_updated_by", fields: [updatedById], references: [id])
 
-  deletedById Int? @map("deleted_by")
+  deletedById Int?  @map("deleted_by")
   deletedBy   User? @relation("source_deleted_by", fields: [deletedById], references: [id])
 
   tasks Task[]

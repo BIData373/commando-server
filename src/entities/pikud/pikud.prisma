@@ -13,7 +13,7 @@ model Pikud {
   updatedById Int  @map("updated_by")
   updatedBy   User @relation("pikud_updated_by", fields: [updatedById], references: [id])
 
-  deletedById Int? @map("deleted_by")
+  deletedById Int?  @map("deleted_by")
   deletedBy   User? @relation("pikud_deleted_by", fields: [deletedById], references: [id])
 
   workspaces Workspace[]
