@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, keyBy, map, uniq } from 'lodash'
+import { countBy, flatMap, intersection, keyBy, map, omit, uniq } from 'lodash'
 import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
 import { decodeMulterFilename } from '../../common/functions/string'
 import { renderTemplate } from '../../common/functions/template'
@@ -200,7 +200,7 @@ export class SourceService {
     this.sendNotificationsForNewTasks((tasks ?? []).map(t => map(t.assignees ?? [], 'id')), workspaceId, dto.name, dto.date)
       .catch(e => console.error('Failed to send task created notifications:', e))
 
-    const { tasks: _tasks, ...sourceWithoutTasks } = source
+    const sourceWithoutTasks = omit(source, ['tasks'])
     return this.withTasksCount(sourceWithoutTasks)
   }
 
