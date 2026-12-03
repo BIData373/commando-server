@@ -17,7 +17,9 @@ import { WorkspaceService } from '../workspace/workspace.service'
 import { CreateSourceDto } from './dto/request/create-source.dto'
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto'
 import { UpdateSourceDto } from './dto/request/update-source.dto'
-import { TasksCountsDto } from './dto/response/tasks-counts.dto'
+import { SourceDto } from './dto/response/source.dto'
+import { SourceIdWithTaskCounts } from './types/source-id-with-task-counts.type'
+import { SourcePayload } from './types/source-payload.type'
 
 @Injectable()
 export class SourceService {
@@ -42,25 +44,30 @@ export class SourceService {
     private readonly messageRelayService: MessageRelayService,
   ) { }
 
-  // One query counting the tasks of the workspace's sources (or of just one source) per status type.
+  // One query counting the tasks of the given sources per status type.
   // The types come from the workspace's statuses, so every type is present (0 when it has no tasks).
-  async withTasksCounts<T extends { id: number }>(
-    sources: T[],
-    workspaceId: number,
-    sourceId?: number,
+  async withTaskCounts(
+    sources: SourcePayload[],
     db: Prisma.TransactionClient = this.prisma
   ) {
     if (!sources.length) return []
 
-    const rows = await db.$queryRaw<{ sourceId: number, tasksCounts: TasksCountsDto }[]>`
-      SELECT counts."sourceId", json_object_agg(counts."type", counts."count") AS "tasksCounts"
+    const rows = await db.$queryRaw<SourceIdWithTaskCounts[]>`
+      SELECT
+        counts."sourceId",
+        json_object_agg(counts."type", counts."count") AS "taskCounts"
       FROM (
-        SELECT s."id" AS "sourceId", ws."status_type" AS "type", COUNT(t."id")::int AS "count"
+        SELECT
+          s."id" AS "sourceId",
+          ws."status_type" AS "type",
+          COUNT(t."id")::int AS "count"
         FROM "sources" s
         LEFT JOIN "workspace_statuses" ws ON ws."workspace_id" = s."workspace_id"
-        LEFT JOIN "tasks" t ON t."status_id" = ws."id" AND t."source_id" = s."id" AND t."deleted_at" IS NULL
-        WHERE s."workspace_id" = ${workspaceId}
-          ${sourceId !== undefined ? Prisma.sql`AND s."id" = ${sourceId}` : Prisma.empty}
+        LEFT JOIN "tasks" t
+          ON t."status_id" = ws."id"
+          AND t."source_id" = s."id"
+          AND t."deleted_at" IS NULL
+        WHERE s."id" = ANY(${map(sources, 'id')}::int[])
         GROUP BY s."id", ws."status_type"
       ) counts
       GROUP BY counts."sourceId"
@@ -70,12 +77,12 @@ export class SourceService {
 
     return sources.map(source => ({
       ...source,
-      tasksCounts: countsBySourceId[source.id].tasksCounts
-    }))
+      taskCounts: countsBySourceId[source.id].taskCounts
+    })) satisfies SourceDto[]
   }
 
-  async withTasksCount(source: Source, db?: Prisma.TransactionClient) {
-    const [result] = await this.withTasksCounts([source], source.workspaceId, source.id, db)
+  async withTasksCount(source: SourcePayload, db?: Prisma.TransactionClient) {
+    const [result] = await this.withTaskCounts([source], db)
     return result
   }
 
@@ -244,7 +251,7 @@ export class SourceService {
       include: SourceService.include
     })
 
-    return this.withTasksCounts(sources, workspaceId)
+    return this.withTaskCounts(sources)
   }
 
   async findOne(id: number, user: User) {
@@ -357,7 +364,7 @@ export class SourceService {
       },
       include: SourceService.include
     })
-    
+
     return this.withTasksCount(updatedSource)
   }
 

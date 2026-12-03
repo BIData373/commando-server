@@ -3,7 +3,7 @@ import { ExposeProperty } from "../../../../common/decorators/expose-property.de
 import { WorkspaceStatusType } from "../../../../types/prisma";
 
 @Exclude()
-export class TasksCountsDto implements Record<WorkspaceStatusType, number> {
+export class TaskCountsDto implements Record<WorkspaceStatusType, number> {
   @ExposeProperty()
   NOT_STARTED: number;
 
