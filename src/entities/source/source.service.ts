@@ -50,7 +50,9 @@ export class SourceService {
     sources: SourcePayload[],
     db: Prisma.TransactionClient = this.prisma
   ) {
-    if (!sources.length) return []
+    if (!sources.length) {
+      return []
+    }
 
     const rows = await db.$queryRaw<SourceIdWithTaskCounts[]>`
       SELECT
