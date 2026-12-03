@@ -99,7 +99,7 @@ export class S3Service {
     }
   }
 
-  async signUrl(key: string, filename?: string, expiresIn?: number): Promise<string | null> {
+  async signUrl(key: string, filename?: string, expiresIn?: number, inline = false): Promise<string | null> {
     if (!this.client || !this.bucket) {
       console.warn('[S3] Sign skipped — client not initialized');
       return null;
@@ -111,8 +111,10 @@ export class S3Service {
         new GetObjectCommand({
           Bucket: this.bucket,
           Key: key,
-          ...(filename && {
-            ResponseContentDisposition: `attachment; filename="${filename}"`
+          ...((filename || inline) && {
+            ResponseContentDisposition: [inline ? 'inline' : 'attachment', filename && `filename="${filename}"`]
+              .filter(Boolean)
+              .join('; ')
           })
         }),
         { expiresIn }
