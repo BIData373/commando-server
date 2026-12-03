@@ -1,14 +1,15 @@
 import { Exclude } from "class-transformer";
 import { ExposeProperty } from "../../../../common/decorators/expose-property.decorator";
+import { WorkspaceStatusType } from "../../../../types/prisma";
 
 @Exclude()
-export class TasksCountsDto {
+export class TasksCountsDto implements Record<WorkspaceStatusType, number> {
   @ExposeProperty()
-  not_started: number;
+  NOT_STARTED: number;
 
   @ExposeProperty()
-  in_progress: number;
+  IN_PROGRESS: number;
 
   @ExposeProperty()
-  done: number;
+  COMPLETED: number;
 }
