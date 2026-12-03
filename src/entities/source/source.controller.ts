@@ -11,8 +11,8 @@ import { CreateSourceDto } from './dto/request/create-source.dto';
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto';
 import { GetManagerSourceIdDto, GetViewerSourceIdDto } from './dto/request/get-source-id.dto';
 import { UpdateSourceDto } from './dto/request/update-source.dto';
+import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto';
 import { SourceWithTasksDto } from './dto/response/source-with-tasks.dto';
-import { SourceDto } from './dto/response/source.dto';
 import { SourceService } from './source.service';
 
 @Controller('source')
@@ -35,8 +35,8 @@ export class SourceController {
     })
   )
   @Post()
-  @ApiCreatedResponse({ type: SourceDto })
-  @TransformPlainToInstance(SourceDto)
+  @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
   async create(
     @Req() { user }: Request,
     @Body() dto: CreateSourceDto,
@@ -48,8 +48,8 @@ export class SourceController {
   @ApiOperation({ operationId: 'listSources' })
   @ApiQuery({ type: GetViewerWorkspaceIdFieldDto })
   @Get()
-  @ApiOkResponse({ type: [SourceDto] })
-  @TransformPlainToInstance(SourceDto)
+  @ApiOkResponse({ type: [SourceWithTaskCountsDto] })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
   async findAll(
     @Query() { workspaceId }: GetViewerWorkspaceIdFieldDto
   ) {
@@ -76,8 +76,8 @@ export class SourceController {
     AddUserToContextInterceptor
   )
   @Put(':id')
-  @ApiOkResponse({ type: SourceDto })
-  @TransformPlainToInstance(SourceDto)
+  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
   async update(
     @Req() { user }: Request,
     @Param() { context: { source } }: GetManagerSourceIdDto,
@@ -90,8 +90,8 @@ export class SourceController {
   @ApiOperation({ operationId: 'deleteSource' })
   @ApiParam({ name: 'id', type: Number })
   @Delete(':id')
-  @ApiOkResponse({ type: SourceDto })
-  @TransformPlainToInstance(SourceDto)
+  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
   async remove(
     @Req() { user }: Request,
     @Param() { id }: GetManagerSourceIdDto
@@ -102,8 +102,8 @@ export class SourceController {
   @ApiOperation({ operationId: 'extractSource' })
   @ApiParam({ name: 'id', type: Number })
   @Post(':id/extract')
-  @ApiOkResponse({ type: SourceDto })
-  @TransformPlainToInstance(SourceDto)
+  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
   async extract(
     @Param() { context: { source } }: GetManagerSourceIdDto,
   ) {

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, map, uniq } from 'lodash'
+import { countBy, flatMap, intersection, keyBy, map, omit, uniq } from 'lodash'
 import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
 import { decodeMulterFilename } from '../../common/functions/string'
 import { renderTemplate } from '../../common/functions/template'
@@ -17,7 +17,9 @@ import { WorkspaceService } from '../workspace/workspace.service'
 import { CreateSourceDto } from './dto/request/create-source.dto'
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto'
 import { UpdateSourceDto } from './dto/request/update-source.dto'
-import { SourceDto } from './dto/response/source.dto'
+import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto'
+import { SourceIdWithTaskCounts } from './types/source-id-with-task-counts.type'
+import { SourcePayload } from './types/source-payload.type'
 
 @Injectable()
 export class SourceService {
@@ -41,6 +43,50 @@ export class SourceService {
     private readonly taskService: TaskService,
     private readonly messageRelayService: MessageRelayService,
   ) { }
+
+  // One query counting the tasks of the given sources per status type.
+  // The types come from the workspace's statuses, so every type is present (0 when it has no tasks).
+  async withTaskCounts(
+    sources: SourcePayload[],
+    db: Prisma.TransactionClient = this.prisma
+  ) {
+    if (!sources.length) {
+      return []
+    }
+
+    const rows = await db.$queryRaw<SourceIdWithTaskCounts[]>`
+      SELECT
+        counts."sourceId",
+        json_object_agg(counts."type", counts."count") AS "taskCounts"
+      FROM (
+        SELECT
+          s."id" AS "sourceId",
+          ws."status_type" AS "type",
+          COUNT(t."id")::int AS "count"
+        FROM "sources" s
+        LEFT JOIN "workspace_statuses" ws ON ws."workspace_id" = s."workspace_id"
+        LEFT JOIN "tasks" t
+          ON t."status_id" = ws."id"
+          AND t."source_id" = s."id"
+          AND t."deleted_at" IS NULL
+        WHERE s."id" = ANY(${map(sources, 'id')}::int[])
+        GROUP BY s."id", ws."status_type"
+      ) counts
+      GROUP BY counts."sourceId"
+    `
+
+    const countsBySourceId = keyBy(rows, 'sourceId')
+
+    return sources.map(source => ({
+      ...source,
+      taskCounts: countsBySourceId[source.id].taskCounts
+    })) satisfies SourceWithTaskCountsDto[]
+  }
+
+  async withTasksCount(source: SourcePayload, db?: Prisma.TransactionClient) {
+    const [result] = await this.withTaskCounts([source], db)
+    return result
+  }
 
   async sendTaskCreatedNotifications(
     { title: workspaceTitle, chatNotification, mailNotification }: Workspace,
@@ -128,7 +174,7 @@ export class SourceService {
         },
         include: {
           ...SourceService.include,
-          tasks: true
+          tasks: { select: { id: true } }
         }
       })
 
@@ -154,7 +200,8 @@ export class SourceService {
     this.sendNotificationsForNewTasks((tasks ?? []).map(t => map(t.assignees ?? [], 'id')), workspaceId, dto.name, dto.date)
       .catch(e => console.error('Failed to send task created notifications:', e))
 
-    return source
+    const sourceWithoutTasks = omit(source, ['tasks'])
+    return this.withTasksCount(sourceWithoutTasks)
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
@@ -200,11 +247,13 @@ export class SourceService {
     )
   }
 
-  async findInWorkspace(workspaceId: number): Promise<Prisma.SourceGetPayload<{ include: typeof SourceService.include }>[]> {
-    return await this.prisma.source.findMany({
+  async findInWorkspace(workspaceId: number) {
+    const sources = await this.prisma.source.findMany({
       where: { workspaceId, deletedAt: null, draft: false },
       include: SourceService.include
     })
+
+    return this.withTaskCounts(sources)
   }
 
   async findOne(id: number, user: User) {
@@ -224,7 +273,7 @@ export class SourceService {
 
     const tasks = await this.taskService.findFormattedBySource(source.id, workspace, user)
 
-    return { ...source, tasks }
+    return { ...await this.withTasksCount(source), tasks }
   }
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
@@ -284,7 +333,7 @@ export class SourceService {
           await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, draftTasks.length)
         }
 
-        return await tx.source.update({
+        const updatedSource = await tx.source.update({
           where: { id },
           data: {
             ...dto,
@@ -298,10 +347,12 @@ export class SourceService {
           },
           include: SourceService.include
         })
+
+        return this.withTasksCount(updatedSource, tx)
       })
     }
 
-    return await this.prisma.source.update({
+    const updatedSource = await this.prisma.source.update({
       where: { id },
       data: {
         ...dto,
@@ -315,9 +366,11 @@ export class SourceService {
       },
       include: SourceService.include
     })
+
+    return this.withTasksCount(updatedSource)
   }
 
-  async extract(source: Source): Promise<SourceDto> {
+  async extract(source: Source) {
     if (source.extractionStatus === ExtractionStatus.PENDING) {
       throw new BadRequestException('Source extraction is already pending!')
     }
@@ -331,15 +384,17 @@ export class SourceService {
       include: SourceService.include
     })
     this.taskRunner.sendTask('vector.process_document', [source.id])
-    return updatedSource
+    return this.withTasksCount(updatedSource)
   }
 
   async remove(id: number, deletedById: number) {
-    return await this.prisma.source.update({
+    const source = await this.prisma.source.update({
       where: { id },
       data: { deletedAt: new Date(), deletedById },
       include: SourceService.include
     })
+
+    return this.withTasksCount(source)
   }
 
   async processAiResult(source: Source, dto: GetAIExtractionCallbackDto) {
