@@ -1,0 +1,113 @@
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  NoSuchKey,
+  PutObjectCommand,
+  S3Client,
+  S3ServiceException
+} from '@aws-sdk/client-s3'
+import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
+import { randomUUID } from 'node:crypto'
+import path from 'node:path'
+import { Readable } from 'node:stream'
+import { s3Bucket } from '../../common/consts/env'
+import { FileStorageService } from './file-storage.service'
+import { createS3Client, S3_REQUIRED_ENV } from './functions/create-s3-client'
+import { findMissingEnv } from './functions/find-missing-env'
+import { IFileToStore } from './interfaces/file-to-store.interface'
+import { IStoredFile } from './interfaces/stored-file.interface'
+
+const KEY_PREFIX = 'sources'
+const REQUEST_TIMEOUT_MS = 15_000
+const DELETE_TIMEOUT_MS = 5_000
+
+@Injectable()
+export class S3FileStorageService extends FileStorageService {
+  private readonly s3Client: S3Client | null = null
+
+  constructor() {
+    super()
+
+    const missing = findMissingEnv(S3_REQUIRED_ENV)
+
+    if (missing.length) {
+      console.warn(`[FileStorage] S3 client not initialized — missing env vars: ${missing.join(', ')}`)
+      return
+    }
+
+    this.s3Client = createS3Client(REQUEST_TIMEOUT_MS)
+
+    console.log('[FileStorage] S3 client initialized')
+  }
+
+  private get client() {
+    if (!this.s3Client) {
+      throw new ServiceUnavailableException('File storage is not configured')
+    }
+
+    return this.s3Client
+  }
+
+  private static describeError(err: unknown) {
+    if (err instanceof S3ServiceException) {
+      return `${err.name} (status ${err.$metadata.httpStatusCode ?? 'unknown'})`
+    }
+
+    return err
+  }
+
+  async upload({ buffer, name, contentType }: IFileToStore): Promise<string> {
+    const key = `${KEY_PREFIX}/${randomUUID()}${path.extname(name)}`
+
+    try {
+      await this.client.send(new PutObjectCommand({
+        Bucket: s3Bucket,
+        Key: key,
+        Body: buffer,
+        ContentType: contentType
+      }))
+
+      return key
+    } catch (err) {
+      console.error('[FileStorage] Upload failed: ', S3FileStorageService.describeError(err))
+      throw new ServiceUnavailableException('File storage is unavailable')
+    }
+  }
+
+  async download(key: string): Promise<IStoredFile> {
+    try {
+      const { Body, ContentType, ContentLength } = await this.client.send(new GetObjectCommand({
+        Bucket: s3Bucket,
+        Key: key
+      }))
+
+      if (!(Body instanceof Readable)) {
+        throw new Error('S3 response body is not a readable stream')
+      }
+
+      return {
+        stream: Body,
+        contentType: ContentType ?? 'application/octet-stream',
+        contentLength: ContentLength && ContentLength > 0 ? ContentLength : undefined
+      }
+    } catch (err) {
+      if (err instanceof NoSuchKey) {
+        throw new NotFoundException('File not found in storage')
+      }
+
+      console.error(`[FileStorage] Download failed for key "${key}"`, S3FileStorageService.describeError(err))
+      throw new ServiceUnavailableException('File storage is unavailable')
+    }
+  }
+
+  async delete(key: string): Promise<void> {
+    try {
+      await this.client.send(
+        new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }),
+        { abortSignal: AbortSignal.timeout(DELETE_TIMEOUT_MS) }
+      )
+    } catch (err) {
+      console.error(`[FileStorage] Delete failed for key "${key}"`, S3FileStorageService.describeError(err))
+    }
+  }
+}

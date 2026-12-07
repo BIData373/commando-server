@@ -11,7 +11,7 @@ Senior Backend Engineer: Task Management System Specialist.
 * **ORM:** Prisma 7 & PostgreSQL
 * **Validation:** `class-validator`, `class-transformer`
 * **Docs:** `@nestjs/swagger`
-* **Misc:** `lodash`, `pino-nestjs`, socket.io, RabbitMQ (`@golevelup/nestjs-rabbitmq`), S3
+* **Misc:** `lodash`, `pino-nestjs`, socket.io, RabbitMQ (`@golevelup/nestjs-rabbitmq`), file storage API (`FileStorageService`)
 
 ---
 
@@ -72,7 +72,7 @@ Senior Backend Engineer: Task Management System Specialist.
 
 * **Clean Architecture:** Controllers handle HTTP only. **Services** own all business logic and every Prisma call.
 * **Async:** Controller and service methods are `async` and `await` their calls, including the final `return await this.prisma...`.
-* **Return types are inferred.** Do *not* annotate `Promise<T>` by default — Prisma's inferred payload types carry the `include` shape and a hand-written annotation throws it away. Annotate only when the inferred type is genuinely wrong or unhelpful (see `SourceService.findInWorkspace`, `S3Service.upload`).
+* **Return types are inferred.** Do *not* annotate `Promise<T>` by default — Prisma's inferred payload types carry the `include` shape and a hand-written annotation throws it away. Annotate only when the inferred type is genuinely wrong or unhelpful (see `SourceService.findInWorkspace`, `FileStorageService.upload`).
 
 ### 3. DTO Isolation & Typing
 
@@ -239,6 +239,13 @@ Always export the service. Register the module in `AppModule`'s `imports`.
 * **Never read `process.env` outside `src/common/consts/env.ts`.** Add a named export there and import it.
 * Booleans are normalized at the const (`=== 'true'`), so consumers get real booleans.
 * Document new vars in `config/dev/.env.example`.
+
+### File storage
+
+* Inject the abstract `FileStorageService` (`upload` / `download` / `delete`). `FileStorageModule` binds it to a driver by `FILE_STORAGE_DRIVER`:
+  * `api` (default): `ApiFileStorageService`, the HTTP storage API. Uploads go to the folder in `FILE_STORAGE_FOLDER`, which is defined in the storage system, not here. Routes are in `consts/routes.ts` and headers in `consts/headers.ts`. Locally it points at `npm run mock:file-storage`, which imports the same consts and interfaces.
+  * `s3`: `S3FileStorageService`, used on Vercel NP, which has no persistent disk for the mock.
+* Both drivers map a missing file to 404 and any other failure to 503. `delete` only logs, because it runs as cleanup after the DB change.
 
 ### SSO
 
