@@ -5,6 +5,7 @@ import { NodeHttpHandler } from '@smithy/node-http-handler';
 import { randomUUID } from 'crypto';
 import * as https from 'https';
 import { s3AccessKeyId, s3Bucket, s3EndpointUrl, s3PublicUrl, s3Region, s3RejectUnauthorized, s3SecretAccessKey } from '../../common/consts/env';
+import { compact } from 'lodash';
 
 const UPLOAD_TIMEOUT_MS = 15_000;
 const DELETE_TIMEOUT_MS = 5_000;
@@ -112,9 +113,7 @@ export class S3Service {
           Bucket: this.bucket,
           Key: key,
           ...((filename || inline) && {
-            ResponseContentDisposition: [inline ? 'inline' : 'attachment', filename && `filename="${filename}"`]
-              .filter(Boolean)
-              .join('; ')
+            compactResponseContentDisposition: compact([inline ? 'inline' : 'attachment', filename && `filename="${filename}"`]).join('; ')
           })
         }),
         { expiresIn }
