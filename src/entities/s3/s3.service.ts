@@ -113,7 +113,7 @@ export class S3Service {
           Bucket: this.bucket,
           Key: key,
           ...((filename || inline) && {
-            compactResponseContentDisposition: compact([inline ? 'inline' : 'attachment', filename && `filename="${filename}"`]).join('; ')
+            ResponseContentDisposition: compact([inline ? 'inline' : 'attachment', filename && `filename="${filename}"`]).join('; ')
           })
         }),
         { expiresIn }
