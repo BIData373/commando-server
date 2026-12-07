@@ -1,7 +1,8 @@
-import { ApiProperty } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
-import { ValidateNested } from "class-validator";
+import { IsOptional, ValidateNested } from "class-validator";
 import { UserViewDashboardDto } from "./user-view-dashboard.dto";
+import { UserViewDiscussionsDto } from "./user-view-discussions.dto";
 import { UserViewTableDto } from "./user-view-table.dto";
 
 export class UserViewDto {
@@ -14,4 +15,10 @@ export class UserViewDto {
     @ValidateNested()
     @Type(() => UserViewDashboardDto)
     dashboard: UserViewDashboardDto;
+
+    @ApiPropertyOptional({ type: UserViewDiscussionsDto })
+    @IsOptional()
+    @ValidateNested()
+    @Type(() => UserViewDiscussionsDto)
+    discussions?: UserViewDiscussionsDto;
 }

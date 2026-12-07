@@ -18,7 +18,7 @@ model Message {
   updatedById Int  @map("updated_by")
   updatedBy   User @relation("message_updated_by", fields: [updatedById], references: [id])
 
-  deletedById Int? @map("deleted_by")
+  deletedById Int?  @map("deleted_by")
   deletedBy   User? @relation("message_deleted_by", fields: [deletedById], references: [id])
 
   @@map("messages")

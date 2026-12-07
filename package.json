@@ -12,7 +12,7 @@
     "build:webpack": "npx nest build --webpack --webpackPath webpack.config.js",
     "types:pack": "tsc -p ./src/types/ && npm pack ./src/types/ && tsc --build --clean ./src/types/",
     "types:clean": "tsc --build --clean ./src/types/",
-    "prisma:repl": "cross-env ENV=$npm_config_env prisma-repl",
+    "prisma:repl": "cross-env ENV=$npm_config_env tsx scripts/prisma-repl.ts",
     "prisma:format": "cross-env ENV=$npm_config_env prisma format",
     "prisma:client:generate": "cross-env ENV=$npm_config_env prisma generate",
     "prisma:studio": "cross-env ENV=$npm_config_env prisma studio",

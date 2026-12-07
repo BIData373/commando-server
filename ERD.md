@@ -44,6 +44,13 @@ DELETE DELETE
     
 
 
+        device {
+            MOBILE MOBILE
+DESKTOP DESKTOP
+        }
+    
+
+
         workspace_request_status {
             PENDING PENDING
 APPROVED APPROVED
@@ -109,6 +116,7 @@ COMPLETED COMPLETED
     Int task_id 
     Int assignee_id 
     Int status_id 
+    DateTime status_updated_at 
     DateTime created_at 
     DateTime updated_at 
     Int created_by 
@@ -218,6 +226,7 @@ COMPLETED COMPLETED
     Int workspace_id 
     Int source_id "❓"
     Int status_id 
+    DateTime status_updated_at 
     }
   
 
@@ -253,6 +262,7 @@ COMPLETED COMPLETED
     Int id "🗝️"
     Int user_id 
     Int workspace_id "❓"
+    Device device 
     Json view 
     }
   
@@ -364,6 +374,7 @@ COMPLETED COMPLETED
     "tasks_history" }o--|| users : "user"
     "user_viewed_tasks" }o--|| users : "user"
     "user_viewed_tasks" }o--|| tasks : "task"
+    "user_views" |o--|| "Device" : "enum:device"
     "user_views" }o--|| users : "user"
     "user_views" }o--|o workspaces : "workspace"
     "user_workspace_visits" }o--|| users : "user"

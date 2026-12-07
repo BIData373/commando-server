@@ -1,15 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-    ValidateNested
-} from 'class-validator';
-import { GetOptionalViewerWorkspaceIdFieldDto } from '../../../workspace/dto/request/get-workspace-id-field.dto';
+import { ValidateNested } from 'class-validator';
+import { GetUserViewDto } from './get-user-view.dto';
 import { UserViewDto } from './user-view.dto';
 
-export class UpsertUserViewDto extends GetOptionalViewerWorkspaceIdFieldDto {
-
-    @ApiProperty({ type: UserViewDto })
-    @ValidateNested()
-    @Type(() => UserViewDto)
-    view: UserViewDto;
+export class UpsertUserViewDto extends GetUserViewDto {
+  @ApiProperty({ type: UserViewDto })
+  @ValidateNested()
+  @Type(() => UserViewDto)
+  view: UserViewDto;
 }
