@@ -16,6 +16,9 @@ export const port = process.env.PORT;
 
 export const swaggerEnabled = process.env.SWAGGER_ENABLED === 'true'
 
+// Set to '1' automatically by Vercel at build and runtime
+export const isVercel = process.env.VERCEL === '1'
+
 export const ssoEnabled = process.env.VITE_USE_SSO === 'true'
 export const ssoClientSecret = process.env.SSO_CLIENT_SECRET
 export const ssoCodeIssuer = process.env.SSO_CODE_ISSUER

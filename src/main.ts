@@ -6,8 +6,9 @@ import cookieParser from 'cookie-parser';
 import express, { json, urlencoded } from 'express';
 import { Logger } from 'pino-nestjs';
 import 'reflect-metadata';
+import { version as swaggerUiVersion } from 'swagger-ui-dist/package.json';
 import { AppModule, openApiRoute } from './app.module';
-import { isDev, port, serverPrefix, ssoEnabled, swaggerEnabled, useRedis } from './common/consts/env';
+import { isDev, isVercel, port, serverPrefix, ssoEnabled, swaggerEnabled, useRedis } from './common/consts/env';
 import { staticTokenHeader } from './common/consts/headers';
 import { ErrorDto } from './common/dto/response/error-dto-mixin.dto';
 import { SocketEventDto } from './socket/dto/socket-event.dto';
@@ -57,8 +58,18 @@ async function bootstrap() {
       ]
     });
 
+    const swaggerUiCdn = `https://cdn.jsdelivr.net/npm/swagger-ui-dist@${swaggerUiVersion}`;
+
     SwaggerModule.setup(openApiRoute, app, document, {
       jsonDocumentUrl: `${openApiRoute}/json`,
+      ...(isVercel && {
+        customCssUrl: `${swaggerUiCdn}/swagger-ui.css`,
+        customJs: [
+          `${swaggerUiCdn}/swagger-ui-bundle.js`,
+          `${swaggerUiCdn}/swagger-ui-standalone-preset.js`,
+        ],
+        customfavIcon: `${swaggerUiCdn}/favicon-32x32.png`,
+      })
     });
   }
 
