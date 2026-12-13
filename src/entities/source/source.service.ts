@@ -267,6 +267,20 @@ export class SourceService {
     )
   }
 
+  private async sendNotificationsForPublishedSource({ id, workspaceId, name, date }: Pick<Source, 'id' | 'workspaceId' | 'name' | 'date'>) {
+    const tasks = await this.prisma.task.findMany({
+      where: { sourceId: id, deletedAt: null },
+      select: { assigneeStatuses: { select: { assigneeId: true } } }
+    })
+
+    await this.sendNotificationsForNewTasks(
+      tasks.map(t => map(t.assigneeStatuses, 'assigneeId')),
+      workspaceId,
+      name,
+      date ?? undefined
+    )
+  }
+
   async findInWorkspace(workspaceId: number) {
     const sources = await this.prisma.source.findMany({
       where: { workspaceId, deletedAt: null, draft: false },
@@ -311,7 +325,7 @@ export class SourceService {
     const isPublishing = source.draft && draft === false
 
     if (isPublishing) {
-      return await this.prisma.$transaction(async tx => {
+      const publishedSource = await this.prisma.$transaction(async tx => {
         const draftTasks = await tx.task.findMany({
           where: { sourceId: id, serialId: null, deletedAt: null },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -346,6 +360,11 @@ export class SourceService {
 
         return this.withTasksCount(updatedSource, tx)
       })
+
+      this.sendNotificationsForPublishedSource(publishedSource)
+        .catch(e => console.error('Failed to send task created notifications:', e))
+
+      return publishedSource
     }
 
     const updatedSource = await this.prisma.source.update({

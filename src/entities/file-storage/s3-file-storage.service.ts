@@ -50,7 +50,7 @@ export class S3FileStorageService extends FileStorageService {
 
   private static describeError(err: unknown) {
     if (err instanceof S3ServiceException) {
-      return `${err.name} (status ${err.$metadata.httpStatusCode ?? 'unknown'})`
+      return `${err.name} (status ${err.$metadata.httpStatusCode ?? 'unknown'}): ${err.message}`
     }
 
     return err
