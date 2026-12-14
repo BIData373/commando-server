@@ -3,6 +3,7 @@ import { IsArray, IsEnum, IsOptional } from "class-validator";
 import { IsNotEmptyString } from "../../../../common/decorators/is-not-empty-string.decorator";
 import { DiscussionGroupKey } from "../../enum/discussion-group-key";
 import { DiscussionsSort } from "../../enum/discussions-sort";
+import { DiscussionsView } from "../../enum/discussions-view";
 
 export class UserViewDiscussionsDto {
     @ApiProperty({ enum: DiscussionsSort, enumName: "DiscussionsSort" })
@@ -19,4 +20,8 @@ export class UserViewDiscussionsDto {
     @IsArray()
     @IsEnum(DiscussionGroupKey, { each: true })
     collapsedGroups: DiscussionGroupKey[];
+
+    @ApiProperty({ enum: DiscussionsView, enumName: "DiscussionView" })
+    @IsEnum(DiscussionsView)
+    view: DiscussionsView
 }
