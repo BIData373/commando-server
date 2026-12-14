@@ -21,7 +21,7 @@ export class UserViewDiscussionsDto {
     @IsEnum(DiscussionGroupKey, { each: true })
     collapsedGroups: DiscussionGroupKey[];
 
-    @ApiProperty({ enum: DiscussionsView, enumName: "DiscussionView" })
+    @ApiProperty({ enum: DiscussionsView, enumName: "DiscussionsView" })
     @IsEnum(DiscussionsView)
     view: DiscussionsView
 }
