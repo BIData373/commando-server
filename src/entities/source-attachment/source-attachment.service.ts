@@ -57,6 +57,7 @@ export class SourceAttachmentService {
     private readonly fileStorage: FileStorageService
   ) { }
 
+  // FIX Save file.size on the attachment (new column) and expose it in SourceAttachmentDto, the client hides the size until then
   async upload(file: Express.Multer.File) {
     const name = decodeMulterFilename(file.originalname);
     const key = await this.fileStorage.upload({ buffer: file.buffer, name, contentType: file.mimetype });
