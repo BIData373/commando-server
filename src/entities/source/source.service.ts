@@ -267,20 +267,6 @@ export class SourceService {
     )
   }
 
-  private async sendNotificationsForPublishedSource({ id, workspaceId, name, date }: Pick<Source, 'id' | 'workspaceId' | 'name' | 'date'>) {
-    const tasks = await this.prisma.task.findMany({
-      where: { sourceId: id, deletedAt: null },
-      select: { assigneeStatuses: { select: { assigneeId: true } } }
-    })
-
-    await this.sendNotificationsForNewTasks(
-      tasks.map(t => map(t.assigneeStatuses, 'assigneeId')),
-      workspaceId,
-      name,
-      date ?? undefined
-    )
-  }
-
   async findInWorkspace(workspaceId: number) {
     const sources = await this.prisma.source.findMany({
       where: { workspaceId, deletedAt: null, draft: false },
@@ -325,11 +311,11 @@ export class SourceService {
     const isPublishing = source.draft && draft === false
 
     if (isPublishing) {
-      const publishedSource = await this.prisma.$transaction(async tx => {
+      const { publishedSource, draftTasks } = await this.prisma.$transaction(async tx => {
         const draftTasks = await tx.task.findMany({
           where: { sourceId: id, serialId: null, deletedAt: null },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          select: { id: true }
+          select: { id: true, assigneeStatuses: { select: { assigneeId: true } } }
         })
 
         if (draftTasks.length > 0) {
@@ -358,10 +344,20 @@ export class SourceService {
           include: SourceService.include
         })
 
-        return this.withTasksCount(updatedSource, tx)
+        const publishedSource = await this.withTasksCount(updatedSource, tx)
+
+        return {
+          publishedSource,
+          draftTasks
+        }
       })
 
-      this.sendNotificationsForPublishedSource(publishedSource)
+      this.sendNotificationsForNewTasks(
+        map(draftTasks, ({ assigneeStatuses }) => map(assigneeStatuses, 'assigneeId')),
+        workspaceId,
+        publishedSource.name,
+        publishedSource.date ?? undefined
+      )
         .catch(e => console.error('Failed to send task created notifications:', e))
 
       return publishedSource

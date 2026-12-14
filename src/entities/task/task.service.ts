@@ -375,10 +375,15 @@ export class TaskService {
     const createdTask = await this.prisma.$transaction(async tx => {
       const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
 
+      // A draft source's tasks are numbered and announced when the source is published
+      const source = typeof sourceId === 'number'
+        ? await tx.source.findUniqueOrThrow({ where: { id: sourceId }, select: { draft: true } })
+        : null
+
       const task = await tx.task.create({
         data: {
           ...dto,
-          serialId: lastSerialId + 1,
+          ...(!source?.draft && { serialId: lastSerialId + 1 }),
           createdById: userId,
           updatedById: userId,
           workspaceId,
@@ -396,12 +401,14 @@ export class TaskService {
         include: TaskService.withWorkspaceInclude(userId, workspaceId)
       })
 
-      await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, 1)
+      if (!source?.draft) {
+        await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, 1)
+      }
 
       return task
     })
 
-    if (assignees?.length) {
+    if (!createdTask.source?.draft && assignees?.length) {
       const users = await this.prisma.user.findMany({
         where: {
           assignees: {
