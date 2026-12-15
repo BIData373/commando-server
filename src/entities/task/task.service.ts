@@ -438,12 +438,14 @@ export class TaskService {
   // FIX Dont include assignee users?
   async findInWorkspace(
     workspace: WorkspaceWithPermissions,
-    user: User
+    user: User,
+    sourceId?: number
   ) {
     return await this.prisma.task.findMany({
       where: {
         workspaceId: workspace.id,
-        ...TaskService.commonWhere
+        // A single source's tasks include its drafts, same as findBySource
+        ...(sourceId ? { sourceId, deletedAt: null } : TaskService.commonWhere)
       },
       include: {
         ...TaskService.withArchivedInclude(user.id, SourceAttachmentService.accessibleWhere(user)),
@@ -585,9 +587,10 @@ export class TaskService {
   async findRowsInWorkspace(
     workspace: WorkspaceWithPermissions,
     user: User,
-    isArchived?: boolean
+    isArchived?: boolean,
+    sourceId?: number
   ) {
-    const tasks = await this.findInWorkspace(workspace, user)
+    const tasks = await this.findInWorkspace(workspace, user, sourceId)
 
     return tasks.map(task =>
       TaskService.extractTaskToRows(

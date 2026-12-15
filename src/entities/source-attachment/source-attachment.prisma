@@ -2,6 +2,7 @@ model SourceAttachment {
   id                 Int               @id @default(autoincrement())
   key                String            @unique
   name               String
+  size               Int?
   extractionStatus   ExtractionStatus? @map("extraction_status")
   visibleToAssignees Boolean           @default(false) @map("visible_to_assignees")
 

@@ -185,6 +185,7 @@ COMPLETED COMPLETED
     Int id "🗝️"
     String key 
     String name 
+    Int size "❓"
     ExtractionStatus extraction_status "❓"
     Boolean visible_to_assignees 
     Int source_id 

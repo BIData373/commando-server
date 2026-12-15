@@ -11,6 +11,9 @@ export class SourceAttachmentDto extends PartialMetaFieldsDto {
   @ExposeProperty()
   name: string;
 
+  @ExposeProperty({ type: Number, nullable: true })
+  size: number | null;
+
   @ExposeProperty({ enumName: 'ExtractionStatus', enum: ExtractionStatus, nullable: true })
   extractionStatus: ExtractionStatus | null;
 

@@ -45,6 +45,18 @@ GET {{baseUrl}}/task/rows?workspaceId={{workspaceId}}
 
 ?? status == 200
 
+### Get Task rows of a source in workspace
+GET {{baseUrl}}/task/rows?workspaceId={{workspaceId}}&sourceId={{sourceId}}
+...headers
+
+?? status == 200
+
+### Get Task rows with invalid sourceId
+GET {{baseUrl}}/task/rows?workspaceId={{workspaceId}}&sourceId=abc
+...headers
+
+?? status == 400
+
 ### Get personal Tasks
 GET {{baseUrl}}/task/personal
 ...headers
