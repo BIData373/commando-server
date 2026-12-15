@@ -1,0 +1,88 @@
+import { PrismaPg } from '@prisma/adapter-pg';
+import { databaseUrl, postgresPrismaUrl, serverPrefix, staticToken } from '../../src/common/consts/env';
+import { staticTokenHeader } from '../../src/common/consts/headers';
+import { PrismaClient } from '../../src/types/prisma';
+import { HEAD_TIMEOUT_MS, SERVER_URL_ARG } from './consts';
+
+const dryRun = process.argv.includes('--dry-run');
+const serverUrl = process.argv.find(arg => arg.startsWith(SERVER_URL_ARG))?.slice(SERVER_URL_ARG.length);
+
+if (!serverUrl || !staticToken) {
+  console.error(`[Backfill] ${!serverUrl ? `Missing ${SERVER_URL_ARG}<server url> argument` : 'Missing env var: STATIC_TOKEN'} — exiting`);
+  process.exit(1);
+}
+
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: postgresPrismaUrl ?? databaseUrl }) });
+
+// HEAD on the app's download proxy: same auth/permission path as the client, no body comes back
+async function fetchSize(id: number) {
+  const url = `${serverUrl!.replace(/\/$/, '')}${serverPrefix ? `/${serverPrefix}` : ''}/source-attachment/${id}/file`;
+
+  const response = await fetch(url, {
+    method: 'HEAD',
+    headers: { [staticTokenHeader]: staticToken! },
+    signal: AbortSignal.timeout(HEAD_TIMEOUT_MS)
+  });
+
+  if (!response.ok) {
+    throw new Error(`HEAD ${url} — status ${response.status}`);
+  }
+
+  const size = Number(response.headers.get('content-length'));
+
+  if (!response.headers.has('content-length') || !Number.isInteger(size) || size < 0) {
+    throw new Error(`HEAD ${url} — no valid content-length`);
+  }
+
+  return size;
+}
+
+async function main() {
+  const attachments = await prisma.sourceAttachment.findMany({
+    where: { size: null },
+    select: { id: true, name: true },
+    orderBy: { id: 'asc' }
+  });
+
+  console.log(`[Backfill] ${attachments.length} attachment(s) without a size${dryRun ? ' (dry run)' : ''}`);
+
+  const failed: number[] = [];
+  let backfilled = 0;
+
+  for (const { id, name } of attachments) {
+    try {
+      const size = await fetchSize(id);
+
+      if (dryRun) {
+        console.log(`[Backfill] #${id} "${name}" — ${size} bytes`);
+        continue;
+      }
+
+      await prisma.sourceAttachment.update({
+        where: { id },
+        data: { size }
+      });
+
+      backfilled++;
+      console.log(`[Backfill] #${id} "${name}" — ${size} bytes`);
+    } catch (err) {
+      failed.push(id);
+      console.error(`[Backfill] #${id} "${name}" failed`, err);
+    }
+  }
+
+  console.log(`[Backfill] Done — backfilled: ${backfilled}, failed: ${failed.length}${failed.length ? ` (ids: ${failed.join(', ')})` : ''}`);
+
+  if (failed.length) {
+    process.exitCode = 1;
+  }
+}
+
+main()
+  .catch(err => {
+    console.error('[Backfill] Fatal error', err);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await prisma.$disconnect();
+  });

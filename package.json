@@ -25,6 +25,7 @@
     "mock:sso": "cross-env ENV=$npm_config_env tsx scripts/mock-sso/index.ts",
     "mock:file-storage": "cross-env ENV=$npm_config_env tsx scripts/mock-file-storage/index.ts",
     "migrate:s3-to-file-storage": "cross-env ENV=$npm_config_env tsx scripts/migrate-s3-to-file-storage/index.ts",
+    "backfill:attachment-size": "cross-env ENV=$npm_config_env tsx scripts/backfill-attachment-size/index.ts",
     "mermaid": "node ./tools/erd-to-mermaid.js"
   },
   "repository": {
