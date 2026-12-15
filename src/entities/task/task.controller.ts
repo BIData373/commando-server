@@ -5,6 +5,7 @@ import { Request } from 'express'
 import { CopyDtosInRequest } from '../../common/interceptors/copy-dtos-in-request.interceptor'
 import { GetViewerWorkspaceIdFieldDto } from '../workspace/dto/request/get-workspace-id-field.dto'
 import { CreateTaskDto } from './dto/request/create-task.dto'
+import { GetFilterSourceIdDto } from './dto/request/get-filter-source-id.dto'
 import { GetManagerTaskIdDto, GetViewerTaskIdDto } from './dto/request/get-task-id.dto'
 import { ListTaskRowsQueryDto } from './dto/request/list-task-rows.dto'
 import { UpdateTaskDto } from './dto/request/update-task.dto'
@@ -52,9 +53,10 @@ export class TaskController {
   @TransformPlainToInstance(TaskRowDto)
   async findRowsInWorkspace(
     @Query() { context: { workspace, user } }: GetViewerWorkspaceIdFieldDto,
-    @Query() { isArchived }: GetFilterIsArchived
+    @Query() { isArchived }: GetFilterIsArchived,
+    @Query() { sourceId }: GetFilterSourceIdDto
   ) {
-    return await this.taskService.findRowsInWorkspace(workspace, user, isArchived)
+    return await this.taskService.findRowsInWorkspace(workspace, user, isArchived, sourceId)
   }
 
   @ApiOperation({ operationId: 'listPersonalTasks' })
