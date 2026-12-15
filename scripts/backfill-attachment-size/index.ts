@@ -2,7 +2,9 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { databaseUrl, postgresPrismaUrl, serverPrefix, staticToken } from '../../src/common/consts/env';
 import { staticTokenHeader } from '../../src/common/consts/headers';
 import { PrismaClient } from '../../src/types/prisma';
-import { HEAD_TIMEOUT_MS, SERVER_URL_ARG } from './consts';
+
+const SERVER_URL_ARG = '--server-url=';
+const HEAD_TIMEOUT_MS = 30_000;
 
 const dryRun = process.argv.includes('--dry-run');
 const serverUrl = process.argv.find(arg => arg.startsWith(SERVER_URL_ARG))?.slice(SERVER_URL_ARG.length);
