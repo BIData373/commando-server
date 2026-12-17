@@ -66,20 +66,13 @@ export class SourceService {
         SELECT
           s."id" AS "sourceId",
           ws."status_type" AS "type",
-          COUNT(r."taskId")::int AS "count"
+          COUNT(t."id") FILTER (WHERE COALESCE(a."status_id", t."status_id") = ws."id")::int AS "count"
         FROM "sources" s
         LEFT JOIN "workspace_statuses" ws ON ws."workspace_id" = s."workspace_id"
-        LEFT JOIN (
-          SELECT
-            t."source_id",
-            t."id" AS "taskId",
-            COALESCE(a."status_id", t."status_id") AS "statusId"
-          FROM "tasks" t
-          LEFT JOIN "assignee_task_statuses" a ON a."task_id" = t."id"
-          WHERE t."deleted_at" IS NULL
-        ) r
-          ON r."statusId" = ws."id"
-          AND r."source_id" = s."id"
+        LEFT JOIN "tasks" t
+          ON t."source_id" = s."id"
+          AND t."deleted_at" IS NULL
+        LEFT JOIN "assignee_task_statuses" a ON a."task_id" = t."id"
         WHERE s."id" = ANY(${map(sources, 'id')}::int[])
         GROUP BY s."id", ws."status_type"
       ) counts
