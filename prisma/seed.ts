@@ -12,7 +12,8 @@ const prisma = new PrismaClient({ adapter });
 //   npm run db:seed:overload --env=dev                          → defaults below
 //   npm run db:seed:overload --env=dev -- --tasks=50000         → override any of them
 //   npx prisma db seed -- --tasks=2000 --assignees=20           → passing a count implies overload
-const OVERLOAD_DEFAULTS = { tasks: 10_000, assignees: 50, maxAssigneesPerTask: 5 };
+//   flags: --tasks, --sources, --assignees, --max-assignees-per-task
+const OVERLOAD_DEFAULTS = { tasks: 10_000, sources: 1_000, assignees: 50, maxAssigneesPerTask: 5 };
 const OVERLOAD_CHUNK_SIZE = 1_000;
 
 const parseSeedArgs = () => {
@@ -27,14 +28,16 @@ const parseSeedArgs = () => {
   };
 
   const tasks = readCount('tasks');
+  const sources = readCount('sources');
   const assignees = readCount('assignees');
   const maxAssigneesPerTask = readCount('max-assignees-per-task');
 
-  const enabled = argv.includes('--overload') || [tasks, assignees, maxAssigneesPerTask].some((v) => v !== undefined);
+  const enabled = argv.includes('--overload') || [tasks, sources, assignees, maxAssigneesPerTask].some((v) => v !== undefined);
   if (!enabled) return null;
 
   return {
     tasks: tasks ?? OVERLOAD_DEFAULTS.tasks,
+    sources: sources ?? OVERLOAD_DEFAULTS.sources,
     assignees: assignees ?? OVERLOAD_DEFAULTS.assignees,
     maxAssigneesPerTask: maxAssigneesPerTask ?? OVERLOAD_DEFAULTS.maxAssigneesPerTask,
   };
@@ -551,17 +554,75 @@ async function main() {
   // Uses createMany / raw inserts in chunks instead of per-row nested creates, otherwise 10k+ tasks take forever.
   let overloadAssigneeStatuses = 0;
   let overloadTagLinks = 0;
+  let overloadAttachments = 0;
+  let overloadSourceTagLinks = 0;
 
   if (overload) {
-    console.log(`* Overload: ${overload.assignees} assignees, ${overload.tasks} tasks (≤${overload.maxAssigneesPerTask} assignees each) in "${ws1.urlName}"`);
+    console.log(`* Overload: ${overload.sources} sources, ${overload.assignees} assignees, ${overload.tasks} tasks (≤${overload.maxAssigneesPerTask} assignees each) in "${ws1.urlName}"`);
     console.time('* Overload');
 
     const ws1Users = [u1, u2, u3, u4, u5, u6];
     const ws1Tags = [tBudget, tHR, tIT, tOps, tField];
-    const ws1Sources = [src01, src02, src03, src04, src05, src06, src07, src08, src09, src10, src11, src12];
     const statusTypes = Object.values(WorkspaceStatusType);
     const creationTypes = Object.values(TaskCreationType);
     const deadlineTypes = Object.values(DeadlineType);
+    const extractionStatuses = [...Object.values(ExtractionStatus), null];
+    const now = Date.now();
+    const DAY = 24 * 60 * 60 * 1000;
+
+    const SOURCE_NAMES = ['ישיבת הנהלה', 'ישיבת דירקטוריון', 'דיון מצב', 'הערכת מצב', 'סיכום תרגיל', 'ועדת ביקורת', 'החלטת מפקד', 'פגישת תיאום'];
+    const ATTACHMENT_EXTENSIONS = ['pdf', 'docx', 'pptx', 'xlsx'];
+
+    const generatedSources: { id: number }[] = [];
+    for (const [chunkIndex, batch] of chunk(Array.from({ length: overload.sources }, (_, i) => i), OVERLOAD_CHUNK_SIZE).entries()) {
+      const created = await prisma.source.createManyAndReturn({
+        data: batch.map((i) => {
+          const createdById = pick(ws1Users).id;
+          return {
+            name: `${pick(SOURCE_NAMES)} #${i + 1}`,
+            date: new Date(now - Math.random() * 180 * DAY),
+            draft: Math.random() < 0.1,
+            workspaceId: ws1.id,
+            createdById,
+            updatedById: createdById,
+          };
+        }),
+        select: { id: true, createdById: true },
+      });
+
+      const attachmentRows = created.flatMap(({ id, createdById }) =>
+        Array.from({ length: Math.floor(Math.random() * 3) }, (_, i) => {
+          const ext = pick(ATTACHMENT_EXTENSIONS);
+          return {
+            key: `sources/overload-${id}-${i + 1}.${ext}`,
+            name: `מסמך ${i + 1}.${ext}`,
+            size: Math.floor(Math.random() * 5_000_000),
+            extractionStatus: pick(extractionStatuses),
+            visibleToAssignees: Math.random() < 0.5,
+            sourceId: id,
+            createdById,
+            updatedById: createdById,
+          };
+        })
+      );
+
+      // Implicit m2m (Source ↔ Tag): "A" = sources.id, "B" = tags.id
+      const sourceTagLinks = created.flatMap(({ id }) => sample(ws1Tags, Math.floor(Math.random() * 3)).map((tag) => [id, tag.id] as const));
+
+      await Promise.all([
+        attachmentRows.length > 0 && prisma.sourceAttachment.createMany({ data: attachmentRows }),
+        sourceTagLinks.length > 0 && prisma.$executeRaw`
+          INSERT INTO "_sources_tags" ("A", "B")
+          SELECT * FROM UNNEST(${sourceTagLinks.map(([a]) => a)}::int[], ${sourceTagLinks.map(([, b]) => b)}::int[])`,
+      ]);
+
+      generatedSources.push(...created);
+      overloadAttachments += attachmentRows.length;
+      overloadSourceTagLinks += sourceTagLinks.length;
+      console.log(`  - ${Math.min((chunkIndex + 1) * OVERLOAD_CHUNK_SIZE, overload.sources)}/${overload.sources} sources`);
+    }
+
+    const ws1Sources = [src01, src02, src03, src04, src05, src06, src07, src08, src09, src10, src11, src12, ...generatedSources];
 
     const generatedAssignees = await prisma.assignee.createManyAndReturn({
       data: Array.from({ length: overload.assignees }, (_, i) => ({
@@ -580,8 +641,6 @@ async function main() {
     await prisma.assigneeUser.createMany({ data: assigneeUserLinks, skipDuplicates: true });
 
     const assigneePool = [a1, a2, a3, a4, a5, a6, ...generatedAssignees].map(({ id }) => id);
-    const now = Date.now();
-    const DAY = 24 * 60 * 60 * 1000;
 
     for (const [chunkIndex, batch] of chunk(Array.from({ length: overload.tasks }, (_, i) => i), OVERLOAD_CHUNK_SIZE).entries()) {
       const defs = batch.map(() => {
@@ -675,6 +734,7 @@ async function main() {
   • 8 assignees, ${taskDefs.reduce((s, d) => s + (d.tagIds?.length ?? 0), 0)} tag links
   • 7 tags, 17 sources, ${attachmentDefs.length} source attachments
   • 17 tasks with ${totalAssigneeStatuses} assignee statuses and history entries${overload ? `
+  • overload: ${overload.sources} sources with ${overloadAttachments} attachments and ${overloadSourceTagLinks} tag links
   • overload: ${overload.assignees} assignees, ${overload.tasks} tasks with ${overloadAssigneeStatuses} assignee statuses, ${overloadTagLinks} tag links` : ''}`);
 }
 
