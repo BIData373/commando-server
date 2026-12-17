@@ -75,6 +75,7 @@ export class SourceAttachmentService {
       data: {
         key,
         name,
+        size: file.size,
         sourceId,
         visibleToAssignees,
         createdById: userId,
