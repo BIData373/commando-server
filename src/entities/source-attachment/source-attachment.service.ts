@@ -61,7 +61,7 @@ export class SourceAttachmentService {
     const name = decodeMulterFilename(file.originalname);
     const key = await this.fileStorage.upload({ buffer: file.buffer, name, contentType: file.mimetype });
 
-    return { key, name, size: file.size };
+    return { key, name };
   }
 
   async create(
