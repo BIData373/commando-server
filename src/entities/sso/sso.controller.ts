@@ -1,6 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
-import { ApiOperation } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
+import { TransformPlainToInstance } from 'class-transformer';
 import { ssoClientId, ssoRedirectUri, ssoSite } from '../../common/consts/env';
+import { SsoParamsDto } from './dto/response/sso-params.dto';
 
 export const ssoParamsRoute = 'sso/params'
 
@@ -8,6 +10,8 @@ export const ssoParamsRoute = 'sso/params'
 export class SsoController {
   @ApiOperation({ operationId: 'getSsoParams' })
   @Get(ssoParamsRoute)
+  @ApiOkResponse({ type: SsoParamsDto })
+  @TransformPlainToInstance(SsoParamsDto)
   async getParams() {
     return {
       site: ssoSite,
