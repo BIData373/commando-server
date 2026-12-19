@@ -108,6 +108,6 @@ export class AppModule implements NestModule {
     consumer
       .apply(WritableQueryMiddleware, AuthMiddleware)
       .exclude(openApiRoute, `${openApiRoute}/{*path}`, ssoParamsRoute)
-      .forRoutes('*');
+      .forRoutes('{*path}');
   }
 }
