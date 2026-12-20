@@ -40,6 +40,7 @@ async function bootstrap() {
       .setTitle('Vector')
       .setDescription('The Vector API')
       .setVersion('1.0')
+      .addServer(`/${serverPrefix}`)
       .addCookieAuth('ssoUser')
       .addBearerAuth()
       .addApiKey({
@@ -51,6 +52,7 @@ async function bootstrap() {
       .build();
 
     const document = SwaggerModule.createDocument(app, config, {
+      ignoreGlobalPrefix: true,
       autoTagControllers: true,
       extraModels: [
         ErrorDto,
@@ -61,6 +63,7 @@ async function bootstrap() {
     const swaggerUiCdn = `https://cdn.jsdelivr.net/npm/swagger-ui-dist@${swaggerUiVersion}`;
 
     SwaggerModule.setup(openApiRoute, app, document, {
+      useGlobalPrefix: true,
       jsonDocumentUrl: `${openApiRoute}/json`,
       ...(isVercel && {
         customCssUrl: `${swaggerUiCdn}/swagger-ui.css`,
