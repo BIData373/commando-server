@@ -50,14 +50,14 @@ export class SourceService {
   ) { }
 
   // Sends the document to the AI runner, or answers with the dev mock when the runner is off
-  private requestExtraction({ id, workspaceId }: Source, attachmentId: number) {
+  private requestExtraction(source: Source, attachmentId: number) {
     if (taskRunnerEnabled || !aiExtractionMock) {
-      this.taskRunner.sendTask('vector.process_document', [id, attachmentId])
+      this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
       return
     }
 
-    this.taskRunner.mockProcessDocument(workspaceId, aiExtractionMock)
-      .then(async result => this.processAiResult(await this.prisma.source.findUniqueOrThrow({ where: { id } }), { attachmentId, ...result }))
+    this.taskRunner.mockProcessDocument(source.workspaceId, aiExtractionMock)
+      .then(result => this.processAiResult(source, { attachmentId, ...result }))
       .catch(e => console.error('Mock AI extraction failed:', e))
   }
 
