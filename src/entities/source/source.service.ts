@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, keyBy, map, omit, random, sample, sampleSize, times, uniq } from 'lodash'
+import { countBy, flatMap, includes, intersection, keyBy, map, omit, random, sample, sampleSize, times, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
@@ -8,6 +8,7 @@ import { SocketEventType } from '../../socket/types/socket-event-type.enum'
 import { TaskRunnerService } from '../../task-runner/task-runner.service'
 import { DeadlineType, ExtractionStatus, PermissionType, Prisma, Source, SourceAttachment, Task, TaskCreationType, User, Workspace } from '../../types/prisma'
 import { MessageRelayService } from '../services/message-relay.service'
+import { allowedTypes } from '../permission/consts/permission-types'
 import { SourceAttachmentService } from '../source-attachment/source-attachment.service'
 import { tagsConnectOrCreateArgs, tagsSetOrCreateArgs } from '../tag/functions/tag-args'
 import { taskAssigneeStatusesCreateArgs } from '../task/functions/task-args'
@@ -224,7 +225,7 @@ export class SourceService {
 
   private requestExtraction(source: Source, attachmentId: number) {
     if (!taskRunnerEnabled && aiExtractionMock) {
-      this.mockExtraction(source, attachmentId)
+      this.mockExtraction(source, attachmentId, aiExtractionMock)
       return
     }
 
@@ -233,9 +234,7 @@ export class SourceService {
 
   // Stands in for the AI task runner in dev: answers through the same path as the real callback, after a short wait.
   // 'tasks', 'empty' and 'error' force one outcome; anything else (such as 'random') picks one at random, errors included.
-  private mockExtraction(source: Source, attachmentId: number) {
-    const delay = sample([2000, 3000, 5000, 8000])!
-
+  private mockExtraction(source: Source, attachmentId: number, mode: string) {
     setTimeout(async () => {
       try {
         const assignees = await this.prisma.assignee.findMany({
@@ -243,12 +242,12 @@ export class SourceService {
           select: { id: true }
         })
 
-        const outcome = ['tasks', 'empty', 'error'].includes(aiExtractionMock!)
-          ? aiExtractionMock
+        const outcome = includes(['tasks', 'empty', 'error'], mode)
+          ? mode
           : sample(['tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'empty', 'error', 'error'])
 
-        const result = {
-          error: { error: sample([ExtractionStatus.AI_SERVICE_ERROR, ExtractionStatus.BACKEND_ERROR]) },
+        const results = {
+          error: { error: sample([ExtractionStatus.AI_SERVICE_ERROR, ExtractionStatus.BACKEND_ERROR] as const) },
           empty: { tasks: [] },
           tasks: {
             tasks: times(random(1, 6), index => ({
@@ -258,13 +257,13 @@ export class SourceService {
               assigneeIds: map(sampleSize(assignees, random(0, 2)), 'id')
             }))
           }
-        }[outcome as 'tasks' | 'empty' | 'error']
+        } satisfies Record<string, Omit<GetAIExtractionCallbackDto, 'context' | 'attachmentId'>>
 
-        await this.processAiResult(source, { context: {}, attachmentId, ...result } as unknown as GetAIExtractionCallbackDto)
+        await this.processAiResult(source, { attachmentId, ...results[outcome as keyof typeof results] })
       } catch (e) {
         console.error('Mock AI extraction failed:', e)
       }
-    }, delay)
+    }, sample([2000, 3000, 5000, 8000]))
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
@@ -334,7 +333,7 @@ export class SourceService {
       include: { permissions: { where: { userId: user.id } } }
     })
 
-    const isManager = !!user.info?.isBI || workspace.permissions[0]?.type === PermissionType.MANAGER
+    const isManager = !!user.info?.isBI || allowedTypes[PermissionType.MANAGER].some(type => type === workspace.permissions[0]?.type)
 
     const tasks = await this.taskService.findFormattedBySource(
       source.id,
@@ -408,12 +407,12 @@ export class SourceService {
       if (publishedTasks.length > 0) {
         const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
 
-        for (const [index, { id: taskId }] of publishedTasks.entries()) {
-          await tx.task.update({
+        await Promise.all(publishedTasks.map(({ id: taskId }, index) => (
+          tx.task.update({
             where: { id: taskId },
             data: { draft: false, serialId: lastSerialId + index + 1, updatedById }
           })
-        }
+        )))
 
         await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, publishedTasks.length)
       }
@@ -441,37 +440,41 @@ export class SourceService {
 
   // For an extraction review that is closed without saving
   async discardDrafts({ id }: Source) {
-    await this.prisma.$transaction(tx => SourceService.discardDraftsTx(tx, id))
+    const source = await this.prisma.$transaction(async tx => {
+      await SourceService.discardDraftsTx(tx, id)
 
-    const source = await this.prisma.source.findUniqueOrThrow({
-      where: { id },
-      include: SourceService.include
+      return await tx.source.findUniqueOrThrow({
+        where: { id },
+        include: SourceService.include
+      })
     })
 
     return this.withTasksCount(source)
   }
 
-  async extract(source: Source, sourceAttachment: SourceAttachment): Promise<SourceWithTaskCountsDto> {
+  async extract(source: Source, sourceAttachment: SourceAttachment) {
     if (sourceAttachment.extractionStatus === ExtractionStatus.PENDING) {
       throw new BadRequestException('Attachment extraction is already pending!')
     }
 
-    // Drafts of an earlier extraction nobody published are abandoned by now
-    await this.prisma.$transaction(tx => SourceService.discardDraftsTx(tx, source.id))
+    const updatedSource = await this.prisma.$transaction(async tx => {
+      // Drafts of an earlier extraction nobody published are abandoned by now
+      await SourceService.discardDraftsTx(tx, source.id)
 
-    const updatedSource = await this.prisma.source.update({
-      where: { id: source.id },
-      data: {
-        attachments: {
-          update: {
-            where: { id: sourceAttachment.id },
-            data: { extractionStatus: ExtractionStatus.PENDING }
+      return await tx.source.update({
+        where: { id: source.id },
+        data: {
+          attachments: {
+            update: {
+              where: { id: sourceAttachment.id },
+              data: { extractionStatus: ExtractionStatus.PENDING }
+            }
           }
-        }
-      },
-      include: SourceService.include
+        },
+        include: SourceService.include
+      })
     })
-    
+
     this.requestExtraction(source, sourceAttachment.id)
     return this.withTasksCount(updatedSource)
   }
@@ -486,7 +489,7 @@ export class SourceService {
     return this.withTasksCount(source)
   }
 
-  async processAiResult(source: Source, { context, attachmentId, ...dto }: GetAIExtractionCallbackDto) {
+  async processAiResult(source: Source, { attachmentId, ...dto }: Omit<GetAIExtractionCallbackDto, 'context'>) {
     const workspace = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: source.workspaceId },
       include: { permissions: { where: { userId: source.createdById } } }
