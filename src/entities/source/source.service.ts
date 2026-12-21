@@ -10,7 +10,6 @@ import { DeadlineType, ExtractionStatus, Prisma, Source, SourceAttachment, Task,
 import { MessageRelayService } from '../services/message-relay.service'
 import { SourceAttachmentService } from '../source-attachment/source-attachment.service'
 import { tagsConnectOrCreateArgs, tagsSetOrCreateArgs } from '../tag/functions/tag-args'
-import { deleteDraftsTx } from '../task/functions/delete-drafts'
 import { taskAssigneeStatusesCreateArgs } from '../task/functions/task-args'
 import { TaskService } from '../task/task.service'
 import { WorkspaceService } from '../workspace/workspace.service'
@@ -365,7 +364,7 @@ export class SourceService {
       )))
 
       await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, publishedTasks.length)
-      await deleteDraftsTx(tx, { sourceAttachment: { tasks: { some: { id: { in: taskIds } } } } })
+      await SourceAttachmentService.deleteDraftsTx(tx, { tasks: { some: { id: { in: taskIds } } } })
 
       const source = await tx.source.findUniqueOrThrow({
         where: { id },
@@ -388,7 +387,7 @@ export class SourceService {
 
   async discardExtraction({ id }: Source, { id: attachmentId, extractionStatus }: SourceAttachment) {
     const source = await this.prisma.$transaction(async tx => {
-      const { count } = await deleteDraftsTx(tx, { sourceAttachmentId: attachmentId })
+      const { count } = await SourceAttachmentService.deleteDraftsTx(tx, { id: attachmentId })
 
       // A published extraction keeps its status when the call is repeated, so its file is not extracted twice
       if (count > 0 || extractionStatus !== ExtractionStatus.FINISHED_WITH_TASKS) {
@@ -413,7 +412,7 @@ export class SourceService {
     }
 
     const updatedSource = await this.prisma.$transaction(async tx => {
-      await deleteDraftsTx(tx, { sourceAttachmentId: sourceAttachment.id })
+      await SourceAttachmentService.deleteDraftsTx(tx, { id: sourceAttachment.id })
 
       return await tx.source.update({
         where: { id: source.id },
