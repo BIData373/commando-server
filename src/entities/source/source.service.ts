@@ -257,7 +257,7 @@ export class SourceService {
               assigneeIds: map(sampleSize(assignees, random(0, 2)), 'id')
             }))
           }
-        } satisfies Record<string, Omit<GetAIExtractionCallbackDto, 'context' | 'attachmentId'>>
+        } satisfies Record<string, Pick<GetAIExtractionCallbackDto, 'error' | 'tasks'>>
 
         await this.processAiResult(source, { attachmentId, ...results[outcome as keyof typeof results] })
       } catch (e) {
@@ -502,22 +502,22 @@ export class SourceService {
     return this.withTasksCount(source)
   }
 
-  async processAiResult(source: Source, { attachmentId, ...dto }: Omit<GetAIExtractionCallbackDto, 'context'>) {
+  async processAiResult(source: Source, { attachmentId, error, tasks }: Pick<GetAIExtractionCallbackDto, 'attachmentId' | 'error' | 'tasks'>) {
     const workspace = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: source.workspaceId },
       include: { permissions: { where: { userId: source.createdById } } }
     })
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: source.createdById } })
 
-    if (dto.error) {
+    if (error) {
       await this.prisma.sourceAttachment.update({
         where: { id: attachmentId },
-        data: { extractionStatus: dto.error }
+        data: { extractionStatus: error }
       })
       return await this.findOneAndEmit(source.id, user, workspace.urlName, SocketEventType.TASK_EXTRACTION_FINISHED)
     }
 
-    const assigneeIds = uniq(flatMap(dto.tasks, 'assigneeIds'))
+    const assigneeIds = uniq(flatMap(tasks, 'assigneeIds'))
 
     let validIds: number[] = []
     if (assigneeIds.length > 0) {
@@ -534,7 +534,7 @@ export class SourceService {
 
     const [notStartedStatus] = await this.taskService.findDefaultStatusInWorkspaces(source.workspaceId)
 
-    const aiTasks = dto.tasks ?? []
+    const aiTasks = tasks ?? []
     let createdTasks: Task[] = []
 
     try {
