@@ -367,7 +367,6 @@ export class TaskService {
     { tags, workspaceId, sourceId, assignees, context, draft, ...dto }: CreateTaskDto,
     userId: number
   ) {
-    // A draft is a task of an extraction review: it is numbered and announced when the source's tasks are published
     const [notStartedStatus] = await this.findDefaultStatusInWorkspaces(workspaceId)
 
     const createdTask = await this.prisma.$transaction(async tx => {
@@ -597,7 +596,6 @@ export class TaskService {
     ).flat()
   }
 
-  // Drafts only come with includeDrafts, for the extraction review of the source
   async findBySource(sourceId: number, user: User, workspaceId?: number, isArchived?: boolean, includeDrafts = false) {
     return await this.prisma.task.findMany({
       where: {
