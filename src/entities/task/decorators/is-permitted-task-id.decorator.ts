@@ -9,11 +9,11 @@ interface IIPermittedTaskId extends IContext<IUserContext> {
     taskId: number
 }
 
+// excludeDrafts refuses a draft by id: drafts are only reachable through their extraction review
 export function IsPermittedTaskId<TDto>(
     type: PermissionType,
     checkForAssignee: CheckForAssignee<TDto> = false,
     contextField?: string,
-    // Drafts belong to the extraction review that made them, so reading one by its id is refused
     excludeDrafts = false
 ): PropertyDecorator {
     return applyDecorators(
