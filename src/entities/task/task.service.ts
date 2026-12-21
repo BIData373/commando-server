@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { Injectable } from '@nestjs/common'
 import { keyBy, mapValues, maxBy, omit } from 'lodash'
 import { chatUrl, messageRelayUsername, invalidationDays, notificationTemplate, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
@@ -368,10 +368,6 @@ export class TaskService {
     userId: number
   ) {
     // A draft is a task of an extraction review: it is numbered and announced when the source's tasks are published
-    if (draft && typeof sourceId !== 'number') {
-      throw new BadRequestException('A draft task needs a source')
-    }
-
     const [notStartedStatus] = await this.findDefaultStatusInWorkspaces(workspaceId)
 
     const createdTask = await this.prisma.$transaction(async tx => {

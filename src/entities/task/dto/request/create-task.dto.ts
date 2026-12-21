@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsNumber, IsOptional, IsPositive, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsDefined, IsNumber, IsOptional, IsPositive, ValidateIf, ValidateNested } from 'class-validator';
 import { EntityExists } from '../../../../common/decorators/entity-exists.decorator';
 import { IdExists } from '../../../../common/decorators/id-exists.decorator';
 import { IsIdPermitted } from '../../../../common/decorators/is-permitted-id.decorator';
@@ -15,6 +15,9 @@ export class CreateTaskDto extends GetTaskFieldsDto {
   workspaceId: number
 
   @ApiProperty({ type: Number, required: false, nullable: true })
+  // A draft is a task of an extraction review, so it needs its source
+  @ValidateIf(({ draft, sourceId }) => draft === true || sourceId != null)
+  @IsDefined()
   @IdExists('source', {
     findArgs: ({ value, obj }) => ({
       where: {
@@ -24,7 +27,6 @@ export class CreateTaskDto extends GetTaskFieldsDto {
       },
     })
   })
-  @IsOptional()
   sourceId?: number;
 
   @ApiProperty({ type: Boolean, required: false })
