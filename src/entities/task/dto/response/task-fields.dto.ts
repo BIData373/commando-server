@@ -10,8 +10,8 @@ import { TaskIncludePayload } from '../../task.service';
 
 @Exclude()
 export class TaskFieldsDto extends IdMetaFieldsDto {
-  @ExposeProperty()
-  serialId: number;
+  @ExposeProperty({ type: Number, nullable: true })
+  serialId: number | null;
 
   @ExposeProperty()
   title: string;
@@ -56,9 +56,9 @@ export class TaskFieldsDto extends IdMetaFieldsDto {
   @Type(() => TagDto)
   tags: TagDto[];
 
-  @ExposeProperty({ type: MessageDto })
+  @ExposeProperty({ type: MessageDto, nullable: true })
   @Type(() => MessageDto)
-  lastMessage: MessageDto;
+  lastMessage: MessageDto | null;
 
   @ExposeProperty()
   @Transform(({ obj }: { obj: TaskIncludePayload }) => obj?._count?.messages)
