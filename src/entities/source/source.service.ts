@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, keyBy, map, omit, uniq } from 'lodash'
+import { countBy, flatMap, intersection, keyBy, map, omit, random, sample, sampleSize, times, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
@@ -231,38 +231,40 @@ export class SourceService {
     this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
   }
 
-  // Stands in for the AI task runner in dev: answers through the same path as the real callback, after a short wait
+  // Stands in for the AI task runner in dev: answers through the same path as the real callback, after a short wait.
+  // 'tasks', 'empty' and 'error' force one outcome; anything else (such as 'random') picks one at random, errors included.
   private mockExtraction(source: Source, attachmentId: number) {
+    const delay = sample([2000, 3000, 5000, 8000])!
+
     setTimeout(async () => {
       try {
         const assignees = await this.prisma.assignee.findMany({
           where: { workspaceId: source.workspaceId, deletedAt: null },
-          select: { id: true },
-          orderBy: { id: 'asc' },
-          take: 3
+          select: { id: true }
         })
 
-        const assigneeIds = map(assignees, 'id')
+        const outcome = ['tasks', 'empty', 'error'].includes(aiExtractionMock!)
+          ? aiExtractionMock
+          : sample(['tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'empty', 'error', 'error'])
 
-        const results = {
-          error: { error: ExtractionStatus.AI_SERVICE_ERROR },
+        const result = {
+          error: { error: sample([ExtractionStatus.AI_SERVICE_ERROR, ExtractionStatus.BACKEND_ERROR]) },
           empty: { tasks: [] },
           tasks: {
-            tasks: [
-              { title: 'Mock task: follow up on the decisions', deadlineType: DeadlineType.IMMEDIATE, assigneeIds: assigneeIds.slice(0, 1) },
-              { title: 'Mock task: send the summary', deadlineType: DeadlineType.DATE, deadlineDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(), assigneeIds: assigneeIds.slice(0, 2) },
-              { title: 'Mock task: no assignee', deadlineType: DeadlineType.ROLLING, assigneeIds: [] }
-            ]
+            tasks: times(random(1, 6), index => ({
+              title: `Mock task ${index + 1}: ${sample(['follow up on the decisions', 'send the summary', 'schedule the next meeting', 'review the budget'])}`,
+              deadlineType: sample(Object.values(DeadlineType)),
+              deadlineDate: new Date(Date.now() + random(1, 30) * 24 * 60 * 60 * 1000).toISOString(),
+              assigneeIds: map(sampleSize(assignees, random(0, 2)), 'id')
+            }))
           }
-        } as const
-
-        const result = results[aiExtractionMock as keyof typeof results] ?? results.tasks
+        }[outcome as 'tasks' | 'empty' | 'error']
 
         await this.processAiResult(source, { context: {}, attachmentId, ...result } as unknown as GetAIExtractionCallbackDto)
       } catch (e) {
         console.error('Mock AI extraction failed:', e)
       }
-    }, 3000)
+    }, delay)
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
