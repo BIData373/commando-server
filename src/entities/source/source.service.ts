@@ -232,7 +232,6 @@ export class SourceService {
     this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
   }
 
-  // Stands in for the AI task runner in dev: answers through the same path as the real callback
   private mockExtraction(source: Source, attachmentId: number, mode: string) {
     setTimeout(async () => {
       try {
@@ -303,8 +302,7 @@ export class SourceService {
     return this.withTaskCounts(sources)
   }
 
-  // trustedForDrafts skips the manager check: the extraction event is built for the source's creator,
-  // who is not necessarily a manager, but carries the drafts for whoever reviews the extraction
+  // trustedForDrafts: the extraction event is built for the source's creator, who may not be a manager
   async findOne(id: number, user: User, includeDrafts = false, trustedForDrafts = false) {
     const source = await this.prisma.source.findUnique({
       where: { id, deletedAt: null },
@@ -334,7 +332,6 @@ export class SourceService {
   }
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
-    // The extraction review is the one place that shows the drafts, and it gets them with this event
     const result = await this.findOne(id, user, true, true)
     this.socket.emitToUrlName(urlName, event, result)
     return result
@@ -361,8 +358,7 @@ export class SourceService {
     return this.withTasksCount(updatedSource)
   }
 
-  // Drafts have no history, messages or viewers worth keeping, so they are removed for good.
-  // Only the drafts of the given source are touched.
+  // Drafts are removed for good: they have no history or messages worth keeping
   static async discardDraftsTx(tx: Prisma.TransactionClient, sourceId: number) {
     const draftWhere = { sourceId, draft: true } satisfies Prisma.TaskWhereInput
     const taskWhere = { task: draftWhere }
@@ -377,10 +373,8 @@ export class SourceService {
     return await tx.task.deleteMany({ where: draftWhere })
   }
 
-  // Publishes the given drafts of the source, numbered in the order of `taskIds`, and drops every other draft:
-  // the ones left behind by an extraction nobody came back to.
-  // FIX Save the whole review table in one request (create, update, publish and drop the missing drafts in a single transaction)
-  // instead of one request per row followed by this call
+  // Publishes the given drafts in the order of `taskIds` and drops the source's other drafts
+  // FIX Save the whole review table in one request instead of one per row followed by this call
   async publishTasks(
     { id, workspaceId }: Source,
     { taskIds }: PublishSourceTasksDto,
@@ -428,12 +422,10 @@ export class SourceService {
     return this.withTasksCount(source)
   }
 
-  // For an extraction review that is closed without saving: the documents can be extracted again
   async discardDrafts({ id }: Source) {
     const source = await this.prisma.$transaction(async tx => {
       const { count } = await SourceService.discardDraftsTx(tx, id)
 
-      // Only when drafts were thrown away, so repeating the call after a publish keeps the finished status
       if (count > 0) {
         await tx.sourceAttachment.updateMany({
           where: { sourceId: id, extractionStatus: { not: null } },
@@ -456,7 +448,6 @@ export class SourceService {
     }
 
     const updatedSource = await this.prisma.$transaction(async tx => {
-      // Drafts of an earlier extraction nobody published are abandoned by now
       await SourceService.discardDraftsTx(tx, source.id)
 
       return await tx.source.update({
