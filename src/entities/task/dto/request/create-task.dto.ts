@@ -16,7 +16,7 @@ export class CreateTaskDto extends GetTaskFieldsDto {
 
   @ApiProperty({ type: Number, required: false, nullable: true })
   // A draft is a task of an extraction review, so it needs its source and document
-  @ValidateIf(({ draft, sourceId }) => draft === true || sourceId != null)
+  @ValidateIf(({ draft, sourceId, sourceAttachmentId }) => draft === true || sourceId != null || sourceAttachmentId != null)
   @IsDefined()
   @IdExists('source', {
     findArgs: ({ value, obj }) => ({

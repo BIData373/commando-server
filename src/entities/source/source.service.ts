@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { compact, countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
+import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
@@ -350,25 +350,22 @@ export class SourceService {
     const { source, publishedTasks } = await this.prisma.$transaction(async tx => {
       const drafts = await tx.task.findMany({
         where: { id: { in: taskIds }, sourceId: id, draft: true, deletedAt: null },
-        select: { id: true, sourceAttachmentId: true, assigneeStatuses: { select: { assigneeId: true } } }
+        select: { id: true, assigneeStatuses: { select: { assigneeId: true } } }
       })
 
       const publishedTasks = sortBy(drafts, ({ id: taskId }) => taskIds.indexOf(taskId))
 
-      if (publishedTasks.length > 0) {
-        const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
+      const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
 
-        await Promise.all(publishedTasks.map(({ id: taskId }, index) => (
-          tx.task.update({
-            where: { id: taskId },
-            data: { draft: false, serialId: lastSerialId + index + 1, updatedById }
-          })
-        )))
+      await Promise.all(publishedTasks.map(({ id: taskId }, index) => (
+        tx.task.update({
+          where: { id: taskId },
+          data: { draft: false, serialId: lastSerialId + index + 1, updatedById }
+        })
+      )))
 
-        await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, publishedTasks.length)
-      }
-
-      await deleteDraftsTx(tx, { sourceAttachmentId: { in: compact(uniq(map(drafts, 'sourceAttachmentId'))) } })
+      await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, publishedTasks.length)
+      await deleteDraftsTx(tx, { sourceAttachment: { tasks: { some: { id: { in: taskIds } } } } })
 
       const source = await tx.source.findUniqueOrThrow({
         where: { id },
