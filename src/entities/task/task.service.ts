@@ -100,11 +100,14 @@ export class TaskService {
 
   static baseInclude(userId?: number, attachmentsWhere?: Prisma.SourceAttachmentWhereInput) {
     return {
-      tags: true,
+      tags: { include: { createdBy: true, updatedBy: true } },
       source: {
         where: { deletedAt: null },
         include: {
-          tags: true,
+          tags: { include: { createdBy: true, updatedBy: true } },
+          createdBy: true,
+          updatedBy: true,
+          deletedBy: true,
           attachments: {
             where: attachmentsWhere,
             include: SourceAttachmentService.include,
@@ -116,6 +119,9 @@ export class TaskService {
         where: { deletedAt: null },
         include: {
           user: true,
+          createdBy: true,
+          updatedBy: true,
+          deletedBy: true
         },
         orderBy: TaskService.orderBy,
         take: 1,
@@ -123,6 +129,7 @@ export class TaskService {
       ...TaskService.includeCounts({ messages: true, userId }),
       createdBy: true,
       updatedBy: true,
+      deletedBy: true,
       status: true,
       assigneeStatuses: {
         where: {
@@ -135,6 +142,9 @@ export class TaskService {
           assignee: {
             include: {
               users: { include: { user: true } },
+              createdBy: true,
+              updatedBy: true,
+              deletedBy: true,
               _count: {
                 select: {
                   users: userId !== undefined
@@ -164,6 +174,9 @@ export class TaskService {
       ...TaskService.baseInclude(userId, attachmentsWhere),
       workspace: {
         include: {
+          createdBy: true,
+          updatedBy: true,
+          deletedBy: true,
           ...(userId && { userWorkspaceVisits: { where: { userId, workspaceId } } }),
           permissions: userId
             ? { where: { userId } }
@@ -287,16 +300,15 @@ export class TaskService {
     return [{
       ...rest,
       status,
-      ...(activeAssignees.length === 0 &&
-        TaskService.formatAssigneeStatus(
-          workspace,
-          user,
-          workspaceArchiveMap,
-          personalArchiveMap,
-          originalTask.archivedAt,
-          isAssigned,
-          isWorkspace
-        )
+      // Task-level editable / archive fields, present whether or not the task has assignees
+      ...TaskService.formatAssigneeStatus(
+        workspace,
+        user,
+        workspaceArchiveMap,
+        personalArchiveMap,
+        originalTask.archivedAt,
+        isAssigned,
+        isWorkspace
       ),
       assigneeStatuses: activeAssignees.map(assigneeStatus =>
         TaskService.formatAssigneeStatus(
@@ -368,8 +380,9 @@ export class TaskService {
 
   async create(
     { tags, workspaceId, sourceId, assignees, context, ...dto }: CreateTaskDto,
-    userId: number
+    user: User
   ) {
+    const userId = user.id
     const [notStartedStatus] = await this.findDefaultStatusInWorkspaces(workspaceId)
 
     const createdTask = await this.prisma.$transaction(async tx => {
@@ -432,7 +445,7 @@ export class TaskService {
         recipients
       )
     }
-    return TaskService.withLatestUpdate(createdTask)
+    return await this.findOne(createdTask.id, user)
   }
 
   // FIX Dont include assignee users?
@@ -501,7 +514,13 @@ export class TaskService {
     const viewedInPersonalTable = isAssigned && user?.personalAreaEnteredAt !== null && createdAt <= user.personalAreaEnteredAt
     const viewedInTable = TaskService.isTimePassed(createdAt) || viewedInWorkspaceTable || viewedInPersonalTable || isTaskOpened
 
-    return { viewedInTable, viewedMessages, lastMessage }
+    return {
+      viewedInTable,
+      viewedMessages,
+      lastMessage: lastMessage
+        ? { ...lastMessage, viewed: isTaskOpened && lastMessage.createdAt <= viewedTask.viewedAt }
+        : null
+    }
   }
 
   static extractTaskToRows<TTask extends TaskIncludePayload>(
@@ -676,9 +695,9 @@ export class TaskService {
     )
   }
 
-  async findOne(id: number, user: User) {
+  async findOne(id: number, user: User, includeDeleted = false) {
     const task = await this.prisma.task.findUnique({
-      where: { id, deletedAt: null },
+      where: { id, ...(!includeDeleted && { deletedAt: null }) },
       include: TaskService.withWorkspaceAndArchivedInclude(user.id, SourceAttachmentService.accessibleWhere(user))
     })
 
@@ -729,8 +748,9 @@ export class TaskService {
   async update(
     { id, workspaceId, statusId: currentStatusId }: Task,
     { assignees, tags, context, sourceId, statusId, ...dto }: UpdateTaskDto,
-    updatedById: number
+    user: User
   ) {
+    const updatedById = user.id
     const hasAssignees = assignees !== undefined && assignees.length > 0
     const assigneeIds = assignees?.map(({ id }) => id) ?? []
 
@@ -738,7 +758,7 @@ export class TaskService {
       ? await this.findDefaultStatusInWorkspaces(workspaceId)
       : [null]
 
-    return await this.prisma.$transaction(async tx => {
+    await this.prisma.$transaction(async tx => {
       if (assignees !== undefined) {
         await TaskService.detachAssigneesTx(tx, id, assigneeIds)
       }
@@ -785,7 +805,7 @@ export class TaskService {
         })
       } satisfies Prisma.AssigneeTaskStatusUncheckedUpdateManyWithoutTaskNestedInput | undefined
 
-      const updatedTask = await tx.task.update({
+      await tx.task.update({
         where: { id },
         data: {
           ...dto,
@@ -801,21 +821,18 @@ export class TaskService {
           }),
           updatedById
         },
-        include: TaskService.withWorkspaceInclude(updatedById, workspaceId)
       })
-
-      return TaskService.withLatestUpdate(updatedTask)
     })
+
+    return await this.findOne(id, user)
   }
 
-  async remove(id: number, deletedById: number) {
-    return await this.prisma.task.update({
+  async remove(id: number, user: User) {
+    await this.prisma.task.update({
       where: { id },
-      data: { deletedAt: new Date(), deletedById, updatedById: deletedById },
-      include: {
-        ...TaskService.withWorkspaceInclude(deletedById),
-        deletedBy: true
-      }
+      data: { deletedAt: new Date(), deletedById: user.id, updatedById: user.id }
     })
+
+    return await this.findOne(id, user, true)
   }
 }

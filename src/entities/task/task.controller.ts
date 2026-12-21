@@ -30,7 +30,7 @@ export class TaskController {
     @Req() { user }: Request,
     @Body() dto: CreateTaskDto
   ) {
-    return await this.taskService.create(dto, user.id)
+    return await this.taskService.create(dto, user)
   }
 
   @ApiOperation({ operationId: 'listTasks' })
@@ -109,7 +109,7 @@ export class TaskController {
     @Param() { context: { task } }: GetManagerTaskIdDto,
     @Body() dto: UpdateTaskDto
   ) {
-    return await this.taskService.update(task, dto, user.id)
+    return await this.taskService.update(task, dto, user)
   }
 
   // FIX Add to history
@@ -122,6 +122,6 @@ export class TaskController {
     @Req() { user }: Request,
     @Param() { id }: GetManagerTaskIdDto
   ) {
-    return await this.taskService.remove(id, user.id)
+    return await this.taskService.remove(id, user)
   }
 }

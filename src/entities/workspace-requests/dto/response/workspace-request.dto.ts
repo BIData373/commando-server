@@ -20,7 +20,7 @@ export class WorkspaceRequestDto extends IdMetaFieldsDto {
   @ExposeProperty({ type: [String] })
   managers: string[];
 
-  @ExposeProperty({ enum: WorkspaceRequestStatus })
+  @ExposeProperty({ enumName: 'WorkspaceRequestStatus', enum: WorkspaceRequestStatus })
   status: WorkspaceRequestStatus;
 
   @ExposeProperty({ type: String, nullable: true })

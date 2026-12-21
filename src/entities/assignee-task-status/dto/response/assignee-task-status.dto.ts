@@ -19,6 +19,6 @@ export class AssigneeTaskStatusDto extends PartialMetaFieldsDto {
   @Type(() => WorkspaceStatusDto)
   status: WorkspaceStatusDto;
 
-  @ExposeProperty()
-  description: string;
+  @ExposeProperty({ type: String, nullable: true })
+  description: string | null;
 }

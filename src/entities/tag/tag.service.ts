@@ -47,6 +47,6 @@ export class TagService {
   }
 
   async remove(id: number) {
-    return await this.prisma.tag.delete({ where: { id } });
+    return await this.prisma.tag.delete({ where: { id }, include: TagService.include });
   }
 }

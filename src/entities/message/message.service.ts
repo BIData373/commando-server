@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { map, uniq } from 'lodash';
 
 import { PrismaService } from '../../common/prisma.service';
 import { Prisma } from '../../types/prisma';
@@ -56,7 +57,7 @@ export class MessageService {
   ) {
     const handlers = {
       taskIds: () => this.findByTaskIds(dto.taskIds!, userId),
-      workspaceId: () => this.findInWorkspace(dto.workspaceId!, isArchived),
+      workspaceId: () => this.findInWorkspace(dto.workspaceId!, userId, isArchived),
       personal: () => this.findPersonal(userId, isArchived),
     } satisfies Record<keyof typeof dto, MessageFilterHandlerFunction>
 
@@ -73,7 +74,7 @@ export class MessageService {
     });
   }
 
-  async findInWorkspace(workspaceId: number, isArchived?: boolean) {
+  async findInWorkspace(workspaceId: number, userId: number, isArchived?: boolean) {
     const archiveWhere: Prisma.TaskWhereInput = isArchived
       ? {
         OR: [
@@ -91,7 +92,7 @@ export class MessageService {
       }
       : { archivedAt: null };
 
-    return await this.prisma.message.findMany({
+    const messages = await this.prisma.message.findMany({
       where: {
         deletedAt: null,
         task: {
@@ -102,6 +103,8 @@ export class MessageService {
       },
       ...MessageService.findManyOptions
     });
+
+    return await this.withViewed(messages, userId);
   }
 
   async findPersonal(userId: number, isArchived?: boolean) {
@@ -109,7 +112,7 @@ export class MessageService {
       archivedUserAssigneeTask: isArchived ?
         { some: { userId } } : { none: { userId } }
     };
-    return await this.prisma.message.findMany({
+    const messages = await this.prisma.message.findMany({
       where: {
         deletedAt: null,
         task: {
@@ -126,6 +129,22 @@ export class MessageService {
         }
       },
       ...MessageService.findManyOptions
+    });
+
+    return await this.withViewed(messages, userId);
+  }
+
+  // A message is viewed when its task was opened after the message was written
+  private async withViewed<TMessage extends { taskId: number; createdAt: Date }>(messages: TMessage[], userId: number) {
+    const viewedTasks = await this.prisma.userViewedTasks.findMany({
+      where: { userId, taskId: { in: uniq(map(messages, 'taskId')) } },
+      select: { taskId: true, viewedAt: true }
+    });
+    const viewedAtByTaskId = new Map(viewedTasks.map(({ taskId, viewedAt }) => [taskId, viewedAt]));
+
+    return messages.map(message => {
+      const viewedAt = viewedAtByTaskId.get(message.taskId);
+      return { ...message, viewed: !!viewedAt && viewedAt >= message.createdAt };
     });
   }
 

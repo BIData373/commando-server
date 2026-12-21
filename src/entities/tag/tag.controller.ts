@@ -42,9 +42,9 @@ export class TagController {
   @ApiOkResponse({ type: TagDto })
   @TransformPlainToInstance(TagDto)
   async findOne(
-    @Param() { context: { tag } }: GetViewerTagIdDto
+    @Param() { id }: GetViewerTagIdDto
   ) {
-    return tag;
+    return await this.tagService.findOne(id);
   }
 
   @ApiOperation({ operationId: 'updateTag' })

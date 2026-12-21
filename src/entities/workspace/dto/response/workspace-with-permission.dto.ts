@@ -6,7 +6,7 @@ import { WorkspaceDto } from './workspace.dto';
 @Exclude()
 export class WorkspaceWithPermissionDto extends WorkspaceDto {
   @ExposeProperty({ enumName: 'PermissionType', enum: PermissionType, nullable: true })
-  @Transform(({ obj }) => obj.permissions?.[0]?.type ?? null)
+  @Transform(({ obj }) => obj.permissionType ?? obj.permissions?.[0]?.type ?? null)
   permissionType: PermissionType | null;
 
   @ExposeProperty()

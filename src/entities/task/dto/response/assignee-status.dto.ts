@@ -17,8 +17,8 @@ export class AssigneeStatusDto {
     @Type(() => Date)
     statusUpdatedAt: Date
 
-    @ExposeProperty()
-    description: string
+    @ExposeProperty({ type: String, nullable: true })
+    description: string | null
 
     @ExposeProperty({ type: Date, nullable: true })
     @Type(() => Date)
