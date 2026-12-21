@@ -417,11 +417,17 @@ POST {{baseUrl}}/source/99999/publish
 
 ?? status == 400
 
-### Discard Source Drafts
-DELETE {{baseUrl}}/source/{{sourceId}}/drafts
+### Discard Source Extraction — drops its drafts and lets the document be extracted again
+DELETE {{baseUrl}}/source/{{sourceId}}/extract/{{sourceAttachmentId}}
 ...headers
 
 ?? status == 200
+
+### Discard Source Extraction — non-existent attachment (expect 400)
+DELETE {{baseUrl}}/source/{{sourceId}}/extract/99999
+...headers
+
+?? status == 400
 
 ### Delete Source — non-existent id (expect 400)
 DELETE {{baseUrl}}/source/99999

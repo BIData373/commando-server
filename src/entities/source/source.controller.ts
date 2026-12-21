@@ -129,15 +129,16 @@ export class SourceController {
     return await this.sourceService.publishTasks(source, dto, user.id);
   }
 
-  @ApiOperation({ operationId: 'discardSourceDrafts' })
+  @ApiOperation({ operationId: 'discardSourceExtraction' })
   @ApiParam({ name: 'id', type: Number })
-  @Delete(':id/drafts')
+  @ApiParam({ name: 'attachmentId', type: Number })
+  @Delete(':id/extract/:attachmentId')
   @ApiOkResponse({ type: SourceWithTaskCountsDto })
   @TransformPlainToInstance(SourceWithTaskCountsDto)
-  async discardDrafts(
-    @Param() { context: { source } }: GetManagerSourceIdDto
+  async discardExtraction(
+    @Param() { context: { source, sourceAttachment } }: ExtractSourceDto
   ) {
-    return await this.sourceService.discardDrafts(source);
+    return await this.sourceService.discardExtraction(source, sourceAttachment);
   }
 
   @ApiOperation({ operationId: 'aiExtractionCallback' })

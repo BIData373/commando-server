@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
-import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
+import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
 import { SocketGateway } from '../../socket/socket.gateway'
@@ -213,7 +213,7 @@ export class SourceService {
 
 
     if (aiExtraction) {
-      this.requestExtraction(source, source.attachments[0].id)
+      this.taskRunner.sendTask('vector.process_document', [source.id, source.attachments[0].id])
     }
 
     this.sendNotificationsForNewTasks((tasks ?? []).map(t => map(t.assignees ?? [], 'id')), workspaceId, dto.name, dto.date)
@@ -221,33 +221,6 @@ export class SourceService {
 
     const sourceWithoutTasks = omit(source, ['tasks'])
     return this.withTasksCount(sourceWithoutTasks)
-  }
-
-  private requestExtraction(source: Source, attachmentId: number) {
-    if (!taskRunnerEnabled && aiExtractionMock) {
-      this.mockExtraction(source, attachmentId, aiExtractionMock)
-      return
-    }
-
-    this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
-  }
-
-  private mockExtraction(source: Source, attachmentId: number, mode: string) {
-    setTimeout(async () => {
-      try {
-        const assignees = await this.prisma.assignee.findMany({
-          where: { workspaceId: source.workspaceId, deletedAt: null },
-          select: { id: true }
-        })
-
-        await this.processAiResult(source, {
-          attachmentId,
-          ...TaskRunnerService.mockExtractionResult(mode, map(assignees, 'id'))
-        })
-      } catch (e) {
-        console.error('Mock AI extraction failed:', e)
-      }
-    }, TaskRunnerService.mockExtractionDelay())
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
@@ -422,13 +395,14 @@ export class SourceService {
     return this.withTasksCount(source)
   }
 
-  async discardDrafts({ id }: Source) {
+  async discardExtraction({ id }: Source, { id: attachmentId, extractionStatus }: SourceAttachment) {
     const source = await this.prisma.$transaction(async tx => {
       const { count } = await SourceService.discardDraftsTx(tx, id)
 
-      if (count > 0) {
-        await tx.sourceAttachment.updateMany({
-          where: { sourceId: id, extractionStatus: { not: null } },
+      // A published extraction keeps its status when the call is repeated, so its file is not extracted twice
+      if (count > 0 || extractionStatus !== ExtractionStatus.FINISHED_WITH_TASKS) {
+        await tx.sourceAttachment.update({
+          where: { id: attachmentId },
           data: { extractionStatus: null }
         })
       }
@@ -464,7 +438,7 @@ export class SourceService {
       })
     })
 
-    this.requestExtraction(source, sourceAttachment.id)
+    this.taskRunner.sendTask('vector.process_document', [source.id, sourceAttachment.id])
     return this.withTasksCount(updatedSource)
   }
 
