@@ -31,6 +31,9 @@ model Task {
   sourceId Int?    @map("source_id")
   source   Source? @relation(fields: [sourceId], references: [id])
 
+  sourceAttachmentId Int?              @map("source_attachment_id")
+  sourceAttachment   SourceAttachment? @relation(fields: [sourceAttachmentId], references: [id], onDelete: SetNull)
+
   statusId Int             @map("status_id")
   status   WorkspaceStatus @relation(fields: [statusId], references: [id])
 
@@ -45,6 +48,7 @@ model Task {
   history                       TaskHistory[]
 
   @@unique([workspaceId, serialId])
+  @@index([sourceAttachmentId])
   @@map("tasks")
 }
 

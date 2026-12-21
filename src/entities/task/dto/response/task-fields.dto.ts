@@ -25,6 +25,9 @@ export class TaskFieldsDto extends IdMetaFieldsDto {
   @ExposeProperty()
   draft: boolean;
 
+  @ExposeProperty({ type: Number, nullable: true })
+  sourceAttachmentId: number | null;
+
   @ExposeProperty({ enumName: 'DeadlineType', enum: DeadlineType })
   deadlineType: DeadlineType;
 

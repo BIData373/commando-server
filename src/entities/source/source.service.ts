@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
+import { compact, countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
@@ -10,6 +10,7 @@ import { DeadlineType, ExtractionStatus, Prisma, Source, SourceAttachment, Task,
 import { MessageRelayService } from '../services/message-relay.service'
 import { SourceAttachmentService } from '../source-attachment/source-attachment.service'
 import { tagsConnectOrCreateArgs, tagsSetOrCreateArgs } from '../tag/functions/tag-args'
+import { deleteDraftsTx } from '../task/functions/delete-drafts'
 import { taskAssigneeStatusesCreateArgs } from '../task/functions/task-args'
 import { TaskService } from '../task/task.service'
 import { WorkspaceService } from '../workspace/workspace.service'
@@ -339,25 +340,7 @@ export class SourceService {
     return this.withTasksCount(updatedSource)
   }
 
-  // Drafts are removed for good: they have no history or messages worth keeping
-  // FIX Drafts are not tied to the attachment they came from, so this clears the whole source; add a source attachment id to tasks to make it per document
-  static async discardDraftsTx(tx: Prisma.TransactionClient, sourceId: number) {
-    const draftWhere = { sourceId, draft: true } satisfies Prisma.TaskWhereInput
-    const taskWhere = { task: draftWhere }
-
-    await Promise.all([
-      tx.assigneeTaskStatus.deleteMany({ where: taskWhere }),
-      tx.userViewedTasks.deleteMany({ where: taskWhere }),
-      tx.archivedWorkspaceAssigneeTask.deleteMany({ where: taskWhere }),
-      tx.archivedUserAssigneeTask.deleteMany({ where: taskWhere }),
-      tx.message.deleteMany({ where: taskWhere }),
-      tx.taskHistory.deleteMany({ where: taskWhere })
-    ])
-
-    return await tx.task.deleteMany({ where: draftWhere })
-  }
-
-  // Publishes the given drafts in the order of `taskIds` and drops the source's other drafts
+  // Publishes the given drafts in the order of `taskIds` and drops the other drafts of their documents
   // FIX Save the whole review table in one request instead of one per row followed by this call
   async publishTasks(
     { id, workspaceId }: Source,
@@ -367,7 +350,7 @@ export class SourceService {
     const { source, publishedTasks } = await this.prisma.$transaction(async tx => {
       const drafts = await tx.task.findMany({
         where: { id: { in: taskIds }, sourceId: id, draft: true, deletedAt: null },
-        select: { id: true, assigneeStatuses: { select: { assigneeId: true } } }
+        select: { id: true, sourceAttachmentId: true, assigneeStatuses: { select: { assigneeId: true } } }
       })
 
       const publishedTasks = sortBy(drafts, ({ id: taskId }) => taskIds.indexOf(taskId))
@@ -385,7 +368,7 @@ export class SourceService {
         await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, publishedTasks.length)
       }
 
-      await SourceService.discardDraftsTx(tx, id)
+      await deleteDraftsTx(tx, { sourceAttachmentId: { in: compact(uniq(map(drafts, 'sourceAttachmentId'))) } })
 
       const source = await tx.source.findUniqueOrThrow({
         where: { id },
@@ -408,7 +391,7 @@ export class SourceService {
 
   async discardExtraction({ id }: Source, { id: attachmentId, extractionStatus }: SourceAttachment) {
     const source = await this.prisma.$transaction(async tx => {
-      const { count } = await SourceService.discardDraftsTx(tx, id)
+      const { count } = await deleteDraftsTx(tx, { sourceAttachmentId: attachmentId })
 
       // A published extraction keeps its status when the call is repeated, so its file is not extracted twice
       if (count > 0 || extractionStatus !== ExtractionStatus.FINISHED_WITH_TASKS) {
@@ -433,7 +416,7 @@ export class SourceService {
     }
 
     const updatedSource = await this.prisma.$transaction(async tx => {
-      await SourceService.discardDraftsTx(tx, source.id)
+      await deleteDraftsTx(tx, { sourceAttachmentId: sourceAttachment.id })
 
       return await tx.source.update({
         where: { id: source.id },
@@ -517,6 +500,7 @@ export class SourceService {
               dueDate: deadlineDate ? new Date(deadlineDate) : undefined,
               creationType: TaskCreationType.AI,
               draft: true,
+              sourceAttachmentId: attachmentId,
               workspaceId: source.workspaceId,
               statusId: notStartedStatus.id,
               sourceId: source.id,

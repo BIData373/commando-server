@@ -4,6 +4,7 @@ import { PrismaService } from '../../common/prisma.service';
 import { Prisma, SourceAttachment, User } from '../../types/prisma';
 import { FileStorageService } from '../file-storage/file-storage.service';
 import { viewerTypes } from '../permission/consts/permission-types';
+import { deleteDraftsTx } from '../task/functions/delete-drafts';
 import { UserInfo } from '../user/types/user-info.type';
 import { CreateSourceAttachmentDto } from './dto/request/create-source-attachment.dto';
 import { UpdateSourceAttachmentDto } from './dto/request/update-source-attachment.dto';
@@ -115,10 +116,15 @@ export class SourceAttachmentService {
     });
   }
 
+  // The document's drafts go with it; its published tasks keep living without it
   async remove({ id, key }: SourceAttachment) {
-    const removed = await this.prisma.sourceAttachment.delete({
-      where: { id },
-      include: SourceAttachmentService.include
+    const removed = await this.prisma.$transaction(async tx => {
+      await deleteDraftsTx(tx, { sourceAttachmentId: id });
+
+      return await tx.sourceAttachment.delete({
+        where: { id },
+        include: SourceAttachmentService.include
+      });
     });
 
     await this.fileStorage.delete(key);

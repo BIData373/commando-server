@@ -15,7 +15,7 @@ export class CreateTaskDto extends GetTaskFieldsDto {
   workspaceId: number
 
   @ApiProperty({ type: Number, required: false, nullable: true })
-  // A draft is a task of an extraction review, so it needs its source
+  // A draft is a task of an extraction review, so it needs its source and document
   @ValidateIf(({ draft, sourceId }) => draft === true || sourceId != null)
   @IsDefined()
   @IdExists('source', {
@@ -28,6 +28,16 @@ export class CreateTaskDto extends GetTaskFieldsDto {
     })
   })
   sourceId?: number;
+
+  @ApiProperty({ type: Number, required: false, nullable: true })
+  @ValidateIf(({ draft, sourceAttachmentId }) => draft === true || sourceAttachmentId != null)
+  @IsDefined()
+  @IdExists('sourceAttachment', {
+    findArgs: ({ value, obj }) => ({
+      where: { id: value, sourceId: obj.sourceId }
+    })
+  })
+  sourceAttachmentId?: number;
 
   @ApiProperty({ type: Boolean, required: false })
   @IsOptional()

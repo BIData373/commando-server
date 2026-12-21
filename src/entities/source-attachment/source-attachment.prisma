@@ -9,6 +9,8 @@ model SourceAttachment {
   sourceId Int    @map("source_id")
   source   Source @relation(fields: [sourceId], references: [id], onDelete: Cascade)
 
+  tasks Task[]
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
