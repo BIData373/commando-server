@@ -232,7 +232,7 @@ export class SourceService {
     this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
   }
 
-  // Stands in for the AI task runner in dev: answers through the same path as the real callback, after a short wait.
+  // Stands in for the AI task runner in dev: answers through the same path as the real callback, after 4-8 seconds, so the client has a loading state to show.
   // 'tasks', 'empty' and 'error' force one outcome; anything else (such as 'random') picks one at random, errors included.
   private mockExtraction(source: Source, attachmentId: number, mode: string) {
     setTimeout(async () => {
@@ -250,7 +250,7 @@ export class SourceService {
           error: { error: sample([ExtractionStatus.AI_SERVICE_ERROR, ExtractionStatus.BACKEND_ERROR] as const) },
           empty: { tasks: [] },
           tasks: {
-            tasks: times(random(1, 6), index => ({
+            tasks: times(random(3, 6), index => ({
               title: `Mock task ${index + 1}: ${sample(['follow up on the decisions', 'send the summary', 'schedule the next meeting', 'review the budget'])}`,
               deadlineType: sample(Object.values(DeadlineType)),
               deadlineDate: new Date(Date.now() + random(1, 30) * 24 * 60 * 60 * 1000).toISOString(),
@@ -263,7 +263,7 @@ export class SourceService {
       } catch (e) {
         console.error('Mock AI extraction failed:', e)
       }
-    }, sample([2000, 3000, 5000, 8000]))
+    }, random(4000, 8000))
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
