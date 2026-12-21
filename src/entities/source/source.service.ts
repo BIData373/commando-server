@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, includes, intersection, keyBy, map, omit, random, sample, sampleSize, sortBy, times, uniq } from 'lodash'
+import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
@@ -232,8 +232,7 @@ export class SourceService {
     this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
   }
 
-  // Stands in for the AI task runner in dev: answers through the same path as the real callback, after 4-8 seconds, so the client has a loading state to show.
-  // 'tasks', 'empty' and 'error' force one outcome; anything else (such as 'random') picks one at random, errors included.
+  // Stands in for the AI task runner in dev: answers through the same path as the real callback
   private mockExtraction(source: Source, attachmentId: number, mode: string) {
     setTimeout(async () => {
       try {
@@ -242,28 +241,14 @@ export class SourceService {
           select: { id: true }
         })
 
-        const outcome = includes(['tasks', 'empty', 'error'], mode)
-          ? mode
-          : sample(['tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'tasks', 'empty', 'error', 'error'])
-
-        const results = {
-          error: { error: sample([ExtractionStatus.AI_SERVICE_ERROR, ExtractionStatus.BACKEND_ERROR] as const) },
-          empty: { tasks: [] },
-          tasks: {
-            tasks: times(random(3, 6), index => ({
-              title: `Mock task ${index + 1}: ${sample(['follow up on the decisions', 'send the summary', 'schedule the next meeting', 'review the budget'])}`,
-              deadlineType: sample(Object.values(DeadlineType)),
-              deadlineDate: new Date(Date.now() + random(1, 30) * 24 * 60 * 60 * 1000).toISOString(),
-              assigneeIds: map(sampleSize(assignees, random(0, 2)), 'id')
-            }))
-          }
-        } satisfies Record<string, Pick<GetAIExtractionCallbackDto, 'error' | 'tasks'>>
-
-        await this.processAiResult(source, { attachmentId, ...results[outcome as keyof typeof results] })
+        await this.processAiResult(source, {
+          attachmentId,
+          ...TaskRunnerService.mockExtractionResult(mode, map(assignees, 'id'))
+        })
       } catch (e) {
         console.error('Mock AI extraction failed:', e)
       }
-    }, random(4000, 8000))
+    }, TaskRunnerService.mockExtractionDelay())
   }
 
   // Counts unique tasks per user (a user linked to multiple assignees on the same task counts as 1)
