@@ -57,6 +57,7 @@ export class SourceAttachmentService {
     private readonly fileStorage: FileStorageService
   ) { }
 
+  // FIX Hash the file (sha256) on upload and store it, to spot a document that is already attached to the source
   async upload(file: Express.Multer.File) {
     const name = decodeMulterFilename(file.originalname);
     const key = await this.fileStorage.upload({ buffer: file.buffer, name, contentType: file.mimetype });

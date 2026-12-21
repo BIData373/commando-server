@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
-import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
+import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
 import { SocketGateway } from '../../socket/socket.gateway'
@@ -48,6 +48,18 @@ export class SourceService {
     private readonly taskService: TaskService,
     private readonly messageRelayService: MessageRelayService,
   ) { }
+
+  // Sends the document to the AI runner, or answers with the dev mock when the runner is off
+  private requestExtraction({ id, workspaceId }: Source, attachmentId: number) {
+    if (taskRunnerEnabled || !aiExtractionMock) {
+      this.taskRunner.sendTask('vector.process_document', [id, attachmentId])
+      return
+    }
+
+    this.taskRunner.mockProcessDocument(workspaceId, aiExtractionMock)
+      .then(async result => this.processAiResult(await this.prisma.source.findUniqueOrThrow({ where: { id } }), { attachmentId, ...result }))
+      .catch(e => console.error('Mock AI extraction failed:', e))
+  }
 
   // One query counting the task rows of the given sources per status type, the same for every user.
   // A row is one assignee's status, or the task's own status when it has no assignees (matches extractTaskToRows).
@@ -213,7 +225,7 @@ export class SourceService {
 
 
     if (aiExtraction) {
-      this.taskRunner.sendTask('vector.process_document', [source.id, source.attachments[0].id])
+      this.requestExtraction(source, source.attachments[0].id)
     }
 
     this.sendNotificationsForNewTasks((tasks ?? []).map(t => map(t.assignees ?? [], 'id')), workspaceId, dto.name, dto.date)
@@ -438,7 +450,7 @@ export class SourceService {
       })
     })
 
-    this.taskRunner.sendTask('vector.process_document', [source.id, sourceAttachment.id])
+    this.requestExtraction(source, sourceAttachment.id)
     return this.withTasksCount(updatedSource)
   }
 

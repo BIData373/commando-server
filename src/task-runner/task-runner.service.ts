@@ -1,13 +1,11 @@
 import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Injectable, Optional } from '@nestjs/common';
-import { ModuleRef } from '@nestjs/core';
 import { includes, map, random, sample, sampleSize, times } from 'lodash';
 import { randomUUID } from 'node:crypto';
 import { InjectPinoLogger, PinoLogger } from 'pino-nestjs';
-import { aiExtractionMock, rabbitmqQueue, taskRunnerEnabled } from '../common/consts/env';
+import { rabbitmqQueue, taskRunnerEnabled } from '../common/consts/env';
 import { PrismaService } from '../common/prisma.service';
 import { GetAIExtractionCallbackDto } from '../entities/source/dto/request/get-ai-extraction-callback.dto';
-import { SourceService } from '../entities/source/source.service';
 import { DeadlineType, ExtractionStatus } from '../types/prisma';
 import { TaskRegistry } from './interfaces/task-registry.interface';
 
@@ -17,8 +15,6 @@ export class TaskRunnerService {
     @Optional() private readonly amqp: AmqpConnection,
     @InjectPinoLogger(TaskRunnerService.name) private readonly logger: PinoLogger,
     private readonly prisma: PrismaService,
-    // Looked up when the mock answers: the source service itself sends tasks through this one
-    private readonly moduleRef: ModuleRef,
   ) { }
 
   sendTask<
@@ -27,11 +23,6 @@ export class TaskRunnerService {
     TTaskKwargs extends TaskRegistry[TTaskName]['kwargs']
   >(name: TTaskName, args?: TTaskArgs, kwargs?: TTaskKwargs): void {
     if (!taskRunnerEnabled) {
-      if (aiExtractionMock && name === 'vector.process_document') {
-        this.mockProcessDocument(args as TaskRegistry['vector.process_document']['args'], aiExtractionMock);
-        return;
-      }
-
       this.logger.info(`Task runner disabled — ignoring task "${name}"`);
       return;
     }
@@ -72,26 +63,18 @@ export class TaskRunnerService {
     );
   }
 
-  // Dev stand-in for the AI runner, for when it is off: answers through the same path as the real callback.
+  // Dev stand-in for the AI runner, for when it is off: resolves with what its callback would carry.
   // 'tasks', 'empty' and 'error' force one outcome; anything else (such as 'random') picks one at random, errors included.
-  private mockProcessDocument([sourceId, attachmentId]: TaskRegistry['vector.process_document']['args'], mode: string) {
+  async mockProcessDocument(workspaceId: number, mode: string) {
     // Long enough for a client to show its loading state
-    setTimeout(async () => {
-      try {
-        const source = await this.prisma.source.findUniqueOrThrow({ where: { id: sourceId } });
-        const assignees = await this.prisma.assignee.findMany({
-          where: { workspaceId: source.workspaceId, deletedAt: null },
-          select: { id: true }
-        });
+    await new Promise(resolve => setTimeout(resolve, random(4000, 8000)));
 
-        await this.moduleRef.get(SourceService, { strict: false }).processAiResult(source, {
-          attachmentId,
-          ...TaskRunnerService.mockResult(mode, map(assignees, 'id'))
-        });
-      } catch (e) {
-        this.logger.error(e, 'Mock AI extraction failed');
-      }
-    }, random(4000, 8000));
+    const assignees = await this.prisma.assignee.findMany({
+      where: { workspaceId, deletedAt: null },
+      select: { id: true }
+    });
+
+    return TaskRunnerService.mockResult(mode, map(assignees, 'id'));
   }
 
   private static mockResult(mode: string, assigneeIds: number[]): Pick<GetAIExtractionCallbackDto, 'error' | 'tasks'> {
