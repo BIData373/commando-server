@@ -318,13 +318,9 @@ export class SourceService {
     return this.withTaskCounts(sources)
   }
 
-  async findOne(id: number, user: User, includeDrafts = false) {
-    return await this.findWithTasks(id, user, includeDrafts)
-  }
-
   // trustedForDrafts skips the manager check: the extraction event is built for the source's creator,
   // who is not necessarily a manager, but carries the drafts for whoever reviews the extraction
-  private async findWithTasks(id: number, user: User, includeDrafts: boolean, trustedForDrafts = false) {
+  async findOne(id: number, user: User, includeDrafts = false, trustedForDrafts = false) {
     const source = await this.prisma.source.findUnique({
       where: { id, deletedAt: null },
       include: SourceService.include
@@ -354,7 +350,7 @@ export class SourceService {
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
     // The extraction review is the one place that shows the drafts, and it gets them with this event
-    const result = await this.findWithTasks(id, user, true, true)
+    const result = await this.findOne(id, user, true, true)
     this.socket.emitToUrlName(urlName, event, result)
     return result
   }
