@@ -447,10 +447,18 @@ export class SourceService {
     return this.withTasksCount(source)
   }
 
-  // For an extraction review that is closed without saving
+  // For an extraction review that is closed without saving: the documents can be extracted again
   async discardDrafts({ id }: Source) {
     const source = await this.prisma.$transaction(async tx => {
-      await SourceService.discardDraftsTx(tx, id)
+      const { count } = await SourceService.discardDraftsTx(tx, id)
+
+      // Only when drafts were thrown away, so repeating the call after a publish keeps the finished status
+      if (count > 0) {
+        await tx.sourceAttachment.updateMany({
+          where: { sourceId: id, extractionStatus: { not: null } },
+          data: { extractionStatus: null }
+        })
+      }
 
       return await tx.source.findUniqueOrThrow({
         where: { id },
