@@ -340,6 +340,7 @@ export class SourceService {
   }
 
   // Drafts are removed for good: they have no history or messages worth keeping
+  // FIX Drafts are not tied to the attachment they came from, so this clears the whole source; add a source attachment id to tasks to make it per document
   static async discardDraftsTx(tx: Prisma.TransactionClient, sourceId: number) {
     const draftWhere = { sourceId, draft: true } satisfies Prisma.TaskWhereInput
     const taskWhere = { task: draftWhere }
