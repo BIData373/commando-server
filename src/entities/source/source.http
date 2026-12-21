@@ -397,6 +397,16 @@ POST {{baseUrl}}/source/{{sourceId}}/publish
 
 ?? status == 400
 
+### Publish Source — task ids that are not drafts of the source (expect 400)
+POST {{baseUrl}}/source/{{sourceId}}/publish
+...headers
+
+{
+  "taskIds": [99999]
+}
+
+?? status == 400
+
 ### Publish Source — non-existent id (expect 400)
 POST {{baseUrl}}/source/99999/publish
 ...headers

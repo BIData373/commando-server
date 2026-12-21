@@ -115,6 +115,9 @@ export class SourceController {
   @ApiOperation({ operationId: 'publishSource' })
   @ApiParam({ name: 'id', type: Number })
   @ApiBody({ type: PublishSourceDto })
+  @UseInterceptors(
+    CopyDtosInRequest<PublishSourceDto, GetManagerSourceIdDto>({ from: 'params.id', to: 'body.context.source', dto: GetManagerSourceIdDto })
+  )
   @Post(':id/publish')
   @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
   @TransformPlainToInstance(SourceWithTaskCountsDto)
