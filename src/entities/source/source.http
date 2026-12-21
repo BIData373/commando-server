@@ -368,7 +368,7 @@ POST {{baseUrl}}/source/{{sourceId}}/ai-result
 ?? status == 201
 
 ### Get Source by id — with the drafts of an extraction
-GET {{baseUrl}}/source/{{sourceId}}?includeDrafts=true
+GET {{baseUrl}}/source/{{sourceId}}/review
 ...headers
 
 {{@response

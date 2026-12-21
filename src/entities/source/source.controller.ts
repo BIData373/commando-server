@@ -10,7 +10,6 @@ import { GetManagerWorkspaceIdFieldDto, GetViewerWorkspaceIdFieldDto } from '../
 import { CreateSourceDto } from './dto/request/create-source.dto';
 import { ExtractSourceDto } from './dto/request/extract-source.dto';
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto';
-import { GetIncludeDraftsDto } from './dto/request/get-include-drafts.dto';
 import { GetManagerSourceIdDto, GetViewerSourceIdDto } from './dto/request/get-source-id.dto';
 import { PublishSourceTasksDto } from './dto/request/publish-source-tasks.dto';
 import { UpdateSourceDto } from './dto/request/update-source.dto';
@@ -63,15 +62,25 @@ export class SourceController {
 
   @ApiOperation({ operationId: 'getSource' })
   @ApiParam({ name: 'id', type: Number })
-  @ApiQuery({ type: GetIncludeDraftsDto })
   @Get(':id')
   @ApiOkResponse({ type: SourceWithTasksDto })
   @TransformPlainToInstance(SourceWithTasksDto)
   async findOne(
-    @Param() { id, context: { user } }: GetViewerSourceIdDto,
-    @Query() { includeDrafts }: GetIncludeDraftsDto
+    @Param() { id, context: { user } }: GetViewerSourceIdDto
   ) {
-    return await this.sourceService.findOne(id, user, includeDrafts);
+    return await this.sourceService.findOne(id, user);
+  }
+
+  // The source with the drafts of its extraction, which only a manager reviews
+  @ApiOperation({ operationId: 'getSourceReview' })
+  @ApiParam({ name: 'id', type: Number })
+  @Get(':id/review')
+  @ApiOkResponse({ type: SourceWithTasksDto })
+  @TransformPlainToInstance(SourceWithTasksDto)
+  async findOneForReview(
+    @Param() { id, context: { user } }: GetManagerSourceIdDto
+  ) {
+    return await this.sourceService.findOne(id, user, true);
   }
 
   @ApiOperation({ operationId: 'updateSource' })

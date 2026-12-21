@@ -6,9 +6,8 @@ import { PrismaService } from '../../common/prisma.service'
 import { SocketGateway } from '../../socket/socket.gateway'
 import { SocketEventType } from '../../socket/types/socket-event-type.enum'
 import { TaskRunnerService } from '../../task-runner/task-runner.service'
-import { DeadlineType, ExtractionStatus, PermissionType, Prisma, Source, SourceAttachment, Task, TaskCreationType, User, Workspace } from '../../types/prisma'
+import { DeadlineType, ExtractionStatus, Prisma, Source, SourceAttachment, Task, TaskCreationType, User, Workspace } from '../../types/prisma'
 import { MessageRelayService } from '../services/message-relay.service'
-import { allowedTypes } from '../permission/consts/permission-types'
 import { SourceAttachmentService } from '../source-attachment/source-attachment.service'
 import { tagsConnectOrCreateArgs, tagsSetOrCreateArgs } from '../tag/functions/tag-args'
 import { taskAssigneeStatusesCreateArgs } from '../task/functions/task-args'
@@ -287,8 +286,7 @@ export class SourceService {
     return this.withTaskCounts(sources)
   }
 
-  // trustedForDrafts: the extraction event is built for the source's creator, who may not be a manager
-  async findOne(id: number, user: User, includeDrafts = false, trustedForDrafts = false) {
+  async findOne(id: number, user: User, includeDrafts = false) {
     const source = await this.prisma.source.findUnique({
       where: { id, deletedAt: null },
       include: SourceService.include
@@ -303,21 +301,19 @@ export class SourceService {
       include: { permissions: { where: { userId: user.id } } }
     })
 
-    const isManager = !!user.info?.isBI || allowedTypes[PermissionType.MANAGER].some(type => type === workspace.permissions[0]?.type)
-
     const tasks = await this.taskService.findFormattedBySource(
       source.id,
       workspace,
       user,
       undefined,
-      includeDrafts && (trustedForDrafts || isManager)
+      includeDrafts
     )
 
     return { ...await this.withTasksCount(source), tasks }
   }
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
-    const result = await this.findOne(id, user, true, true)
+    const result = await this.findOne(id, user, true)
     this.socket.emitToUrlName(urlName, event, result)
     return result
   }
