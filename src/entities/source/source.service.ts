@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, includes, intersection, keyBy, map, omit, random, sample, sampleSize, times, uniq } from 'lodash'
+import { countBy, flatMap, includes, intersection, keyBy, map, omit, random, sample, sampleSize, sortBy, times, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
@@ -390,19 +390,22 @@ export class SourceService {
     return await tx.task.deleteMany({ where: draftWhere })
   }
 
-  // Publishes the given drafts of the source, in the order they were created, and drops every other draft:
+  // Publishes the given drafts of the source, numbered in the order of `taskIds`, and drops every other draft:
   // the ones left behind by an extraction nobody came back to.
+  // FIX Save the whole review table in one request (create, update, publish and drop the missing drafts in a single transaction)
+  // instead of one request per row followed by this call
   async publishTasks(
     { id, workspaceId }: Source,
     { taskIds }: PublishSourceTasksDto,
     updatedById: number
   ) {
     const { source, publishedTasks } = await this.prisma.$transaction(async tx => {
-      const publishedTasks = await tx.task.findMany({
+      const drafts = await tx.task.findMany({
         where: { id: { in: taskIds }, sourceId: id, draft: true, deletedAt: null },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         select: { id: true, assigneeStatuses: { select: { assigneeId: true } } }
       })
+
+      const publishedTasks = sortBy(drafts, ({ id: taskId }) => taskIds.indexOf(taskId))
 
       if (publishedTasks.length > 0) {
         const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)

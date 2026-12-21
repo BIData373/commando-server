@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable } from '@nestjs/common'
 import { keyBy, mapValues, maxBy, omit } from 'lodash'
 import { chatUrl, messageRelayUsername, invalidationDays, notificationTemplate, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
@@ -364,9 +364,14 @@ export class TaskService {
   }
 
   async create(
-    { tags, workspaceId, sourceId, assignees, context, ...dto }: CreateTaskDto,
+    { tags, workspaceId, sourceId, assignees, context, draft, ...dto }: CreateTaskDto,
     userId: number
   ) {
+    // A draft is a task of an extraction review: it is numbered and announced when the source's tasks are published
+    if (draft && typeof sourceId !== 'number') {
+      throw new BadRequestException('A draft task needs a source')
+    }
+
     const [notStartedStatus] = await this.findDefaultStatusInWorkspaces(workspaceId)
 
     const createdTask = await this.prisma.$transaction(async tx => {
@@ -375,7 +380,8 @@ export class TaskService {
       const task = await tx.task.create({
         data: {
           ...dto,
-          serialId: lastSerialId + 1,
+          ...(!draft && { serialId: lastSerialId + 1 }),
+          draft,
           createdById: userId,
           updatedById: userId,
           workspaceId,
@@ -393,12 +399,14 @@ export class TaskService {
         include: TaskService.withWorkspaceInclude(userId, workspaceId)
       })
 
-      await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, 1)
+      if (!draft) {
+        await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, 1)
+      }
 
       return task
     })
 
-    if (assignees?.length) {
+    if (!draft && assignees?.length) {
       const users = await this.prisma.user.findMany({
         where: {
           assignees: {

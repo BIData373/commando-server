@@ -1,9 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsNumber, IsOptional, IsPositive, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsNumber, IsOptional, IsPositive, ValidateNested } from 'class-validator';
 import { EntityExists } from '../../../../common/decorators/entity-exists.decorator';
 import { IdExists } from '../../../../common/decorators/id-exists.decorator';
 import { IsIdPermitted } from '../../../../common/decorators/is-permitted-id.decorator';
+import { TransformToBoolean } from '../../../../common/decorators/transform-to-boolean.decorator';
 import { PermissionType } from '../../../../types/prisma';
 import { GetTaskAssigneeDto } from './get-task-assignee.dto';
 import { GetTaskFieldsDto } from './get-task-fields.dto';
@@ -25,6 +26,12 @@ export class CreateTaskDto extends GetTaskFieldsDto {
   })
   @IsOptional()
   sourceId?: number;
+
+  @ApiProperty({ type: Boolean, required: false })
+  @IsOptional()
+  @IsBoolean()
+  @TransformToBoolean()
+  draft?: boolean;
 
   @ApiProperty({ type: [GetTaskAssigneeDto], required: false })
   @IsOptional()
