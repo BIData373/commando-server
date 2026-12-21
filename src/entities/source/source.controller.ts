@@ -12,7 +12,7 @@ import { ExtractSourceDto } from './dto/request/extract-source.dto';
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto';
 import { GetIncludeDraftsDto } from './dto/request/get-include-drafts.dto';
 import { GetManagerSourceIdDto, GetViewerSourceIdDto } from './dto/request/get-source-id.dto';
-import { PublishSourceDto } from './dto/request/publish-source.dto';
+import { PublishSourceTasksDto } from './dto/request/publish-source-tasks.dto';
 import { UpdateSourceDto } from './dto/request/update-source.dto';
 import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto';
 import { SourceWithTasksDto } from './dto/response/source-with-tasks.dto';
@@ -112,21 +112,21 @@ export class SourceController {
     return await this.sourceService.extract(source, sourceAttachment);
   }
 
-  @ApiOperation({ operationId: 'publishSource' })
+  @ApiOperation({ operationId: 'publishSourceTasks' })
   @ApiParam({ name: 'id', type: Number })
-  @ApiBody({ type: PublishSourceDto })
+  @ApiBody({ type: PublishSourceTasksDto })
   @UseInterceptors(
-    CopyDtosInRequest<PublishSourceDto, GetManagerSourceIdDto>({ from: 'params.id', to: 'body.context.source', dto: GetManagerSourceIdDto })
+    CopyDtosInRequest<PublishSourceTasksDto, GetManagerSourceIdDto>({ from: 'params.id', to: 'body.context.source', dto: GetManagerSourceIdDto })
   )
-  @Post(':id/publish')
+  @Post(':id/publish-tasks')
   @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
   @TransformPlainToInstance(SourceWithTaskCountsDto)
-  async publish(
+  async publishTasks(
     @Req() { user }: Request,
     @Param() { context: { source } }: GetManagerSourceIdDto,
-    @Body() dto: PublishSourceDto
+    @Body() dto: PublishSourceTasksDto
   ) {
-    return await this.sourceService.publish(source, dto, user.id);
+    return await this.sourceService.publishTasks(source, dto, user.id);
   }
 
   @ApiOperation({ operationId: 'discardSourceDrafts' })

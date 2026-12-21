@@ -16,7 +16,7 @@ import { TaskService } from '../task/task.service'
 import { WorkspaceService } from '../workspace/workspace.service'
 import { CreateSourceDto } from './dto/request/create-source.dto'
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto'
-import { PublishSourceDto } from './dto/request/publish-source.dto'
+import { PublishSourceTasksDto } from './dto/request/publish-source-tasks.dto'
 import { UpdateSourceDto } from './dto/request/update-source.dto'
 import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto'
 import { SourceIdWithTaskCounts } from './types/source-id-with-task-counts.type'
@@ -392,9 +392,9 @@ export class SourceService {
 
   // Publishes the given drafts of the source, in the order they were created, and drops every other draft:
   // the ones left behind by an extraction nobody came back to.
-  async publish(
+  async publishTasks(
     { id, workspaceId }: Source,
-    { taskIds }: PublishSourceDto,
+    { taskIds }: PublishSourceTasksDto,
     updatedById: number
   ) {
     const { source, publishedTasks } = await this.prisma.$transaction(async tx => {

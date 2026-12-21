@@ -5,7 +5,7 @@ import { IsPositiveInt } from '../../../../common/decorators/is-positive-int.dec
 import { GetContextDto } from '../../../../common/dto/request/get-context.dto';
 import { ISourceContext } from '../../interfaces/source-context.interface';
 
-export class PublishSourceDto extends GetContextDto<ISourceContext> {
+export class PublishSourceTasksDto extends GetContextDto<ISourceContext> {
   @ApiProperty({ type: [Number] })
   @IsArray()
   @ArrayNotEmpty()

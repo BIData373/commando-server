@@ -377,8 +377,8 @@ GET {{baseUrl}}/source/{{sourceId}}?includeDrafts=true
 
 ?? status == 200
 
-### Publish Source — drafts of an extraction
-POST {{baseUrl}}/source/{{sourceId}}/publish
+### Publish Source Tasks — drafts of an extraction
+POST {{baseUrl}}/source/{{sourceId}}/publish-tasks
 ...headers
 
 {
@@ -387,8 +387,8 @@ POST {{baseUrl}}/source/{{sourceId}}/publish
 
 ?? status == 201
 
-### Publish Source — no task ids (expect 400)
-POST {{baseUrl}}/source/{{sourceId}}/publish
+### Publish Source Tasks — no task ids (expect 400)
+POST {{baseUrl}}/source/{{sourceId}}/publish-tasks
 ...headers
 
 {
@@ -397,8 +397,8 @@ POST {{baseUrl}}/source/{{sourceId}}/publish
 
 ?? status == 400
 
-### Publish Source — task ids that are not drafts of the source (expect 400)
-POST {{baseUrl}}/source/{{sourceId}}/publish
+### Publish Source Tasks — task ids that are not drafts of the source (expect 400)
+POST {{baseUrl}}/source/{{sourceId}}/publish-tasks
 ...headers
 
 {
@@ -407,8 +407,8 @@ POST {{baseUrl}}/source/{{sourceId}}/publish
 
 ?? status == 400
 
-### Publish Source — non-existent id (expect 400)
-POST {{baseUrl}}/source/99999/publish
+### Publish Source Tasks — non-existent id (expect 400)
+POST {{baseUrl}}/source/99999/publish-tasks
 ...headers
 
 {
