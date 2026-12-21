@@ -3,7 +3,7 @@ import { IsBoolean, IsOptional } from 'class-validator';
 import { TransformToBoolean } from '../../../../common/decorators/transform-to-boolean.decorator';
 
 export class GetIncludeDraftsDto {
-  @ApiProperty({ type: Boolean, required: false, description: 'Managers only: also return the draft tasks an extraction left in the source' })
+  @ApiProperty({ type: Boolean, required: false })
   @IsOptional()
   @IsBoolean()
   @TransformToBoolean()
