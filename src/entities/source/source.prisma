@@ -2,7 +2,6 @@ model Source {
   id    Int       @id @default(autoincrement())
   name  String
   date  DateTime?
-  draft Boolean   @default(false)
 
   workspaceId Int       @map("workspace_id")
   workspace   Workspace @relation(fields: [workspaceId], references: [id])

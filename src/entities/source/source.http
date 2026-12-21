@@ -367,6 +367,68 @@ POST {{baseUrl}}/source/{{sourceId}}/ai-result
 
 ?? status == 201
 
+### Get Source by id — with the drafts of an extraction
+GET {{baseUrl}}/source/{{sourceId}}/review
+...headers
+
+{{@response
+  exports.draftTaskId = response.parsedBody.tasks.find(task => task.draft)?.id;
+}}
+
+?? status == 200
+
+### Publish Source Tasks — drafts of an extraction
+POST {{baseUrl}}/source/{{sourceId}}/publish
+...headers
+
+{
+  "taskIds": [{{draftTaskId}}]
+}
+
+?? status == 201
+
+### Publish Source Tasks — no task ids (expect 400)
+POST {{baseUrl}}/source/{{sourceId}}/publish
+...headers
+
+{
+  "taskIds": []
+}
+
+?? status == 400
+
+### Publish Source Tasks — task ids that are not drafts of the source (expect 400)
+POST {{baseUrl}}/source/{{sourceId}}/publish
+...headers
+
+{
+  "taskIds": [99999]
+}
+
+?? status == 400
+
+### Publish Source Tasks — non-existent id (expect 400)
+POST {{baseUrl}}/source/99999/publish
+...headers
+
+{
+  "taskIds": [1]
+}
+
+?? status == 400
+
+### Discard Source Extraction — drops its drafts and lets the document be extracted again
+DELETE {{baseUrl}}/source/{{sourceId}}/extract/{{sourceAttachmentId}}
+...headers
+
+?? status == 200
+
+### Discard Source Extraction — non-existent attachment (expect 400)
+DELETE {{baseUrl}}/source/{{sourceId}}/extract/99999
+...headers
+
+?? status == 400
+
 ### Delete Source — non-existent id (expect 400)
 DELETE {{baseUrl}}/source/99999
 ...headers

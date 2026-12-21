@@ -56,6 +56,8 @@ export const redisPassword = process.env.REDIS_PASSWORD
 export const redisSocketPrefix = process.env.REDIS_SOCKET_PREFIX
 
 export const taskRunnerEnabled = process.env.TASK_RUNNER_ENABLED === 'true'
+// Dev only, for when the task runner is off: answers the AI extraction itself. 'random' mixes tasks, empty and errors; 'tasks', 'empty' or 'error' force one
+export const aiExtractionMock = process.env.AI_EXTRACTION_MOCK
 export const rabbitmqUseSsl = process.env.RABBITMQ_USE_SSL === 'true'
 export const rabbitmqHost = process.env.RABBITMQ_HOST
 export const rabbitmqPort = Number(process.env.RABBITMQ_PORT)

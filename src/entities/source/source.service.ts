@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
-import { countBy, flatMap, intersection, keyBy, map, omit, uniq } from 'lodash'
-import { chatUrl, discussionNotificationTemplate, messageRelayUsername, vectorUrl } from '../../common/consts/env'
+import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
+import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
 import { PrismaService } from '../../common/prisma.service'
 import { SocketGateway } from '../../socket/socket.gateway'
@@ -15,6 +15,7 @@ import { TaskService } from '../task/task.service'
 import { WorkspaceService } from '../workspace/workspace.service'
 import { CreateSourceDto } from './dto/request/create-source.dto'
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto'
+import { PublishSourceTasksDto } from './dto/request/publish-source-tasks.dto'
 import { UpdateSourceDto } from './dto/request/update-source.dto'
 import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto'
 import { SourceIdWithTaskCounts } from './types/source-id-with-task-counts.type'
@@ -47,6 +48,18 @@ export class SourceService {
     private readonly messageRelayService: MessageRelayService,
   ) { }
 
+  // Sends the document to the AI runner, or answers with the dev mock when the runner is off
+  private requestExtraction(source: Source, attachmentId: number) {
+    if (taskRunnerEnabled || !aiExtractionMock) {
+      this.taskRunner.sendTask('vector.process_document', [source.id, attachmentId])
+      return
+    }
+
+    this.taskRunner.mockProcessDocument(source.workspaceId, aiExtractionMock)
+      .then(result => this.processAiResult(source, { attachmentId, ...result }))
+      .catch(e => console.error('Mock AI extraction failed:', e))
+  }
+
   // One query counting the task rows of the given sources per status type, the same for every user.
   // A row is one assignee's status, or the task's own status when it has no assignees (matches extractTaskToRows).
   // The types come from the workspace's statuses, so every type is present (0 when it has no tasks).
@@ -72,6 +85,7 @@ export class SourceService {
         LEFT JOIN "tasks" t
           ON t."source_id" = s."id"
           AND t."deleted_at" IS NULL
+          AND t."draft" = false
         LEFT JOIN "assignee_task_statuses" a ON a."task_id" = t."id"
         WHERE s."id" = ANY(${map(sources, 'id')}::int[])
         GROUP BY s."id", ws."status_type"
@@ -124,7 +138,7 @@ export class SourceService {
   }
 
   async create(
-    { tags, tasks, workspaceId, context, aiExtraction, draft, attachmentVisibleToAssignees, ...dto }: CreateSourceDto,
+    { tags, tasks, workspaceId, context, aiExtraction, attachmentVisibleToAssignees, ...dto }: CreateSourceDto,
     userId: number,
     file?: Express.Multer.File
   ) {
@@ -140,8 +154,6 @@ export class SourceService {
       const [notStartedStatus] = await this.taskService.findDefaultStatusInWorkspaces(workspaceId)
       notStartedStatusId = notStartedStatus.id
     }
-
-    const isDraft = aiExtraction || draft
 
     const source = await this.prisma.$transaction(async tx => {
       const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
@@ -161,7 +173,6 @@ export class SourceService {
               }
             }
           }),
-          draft: isDraft,
           ...(tags !== undefined && ({
             tags: tagsConnectOrCreateArgs(tags, workspaceId, userId)
           })),
@@ -169,7 +180,7 @@ export class SourceService {
             tasks: {
               create: tasks.map(({ assignees, tags: taskTags, ...taskDto }, index) => ({
                 ...taskDto,
-                ...(!isDraft && { serialId: lastSerialId + index + 1 }),
+                serialId: lastSerialId + index + 1,
                 workspaceId,
                 statusId: notStartedStatusId!,
                 creationType: TaskCreationType.HUMAN,
@@ -193,9 +204,7 @@ export class SourceService {
         }
       })
 
-      if (!isDraft) {
-        await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, tasks?.length ?? 0)
-      }
+      await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, tasks?.length ?? 0)
 
       return created
     }).catch(async err => {
@@ -215,7 +224,7 @@ export class SourceService {
 
 
     if (aiExtraction) {
-      this.taskRunner.sendTask('vector.process_document', [source.id, source.attachments[0].id])
+      this.requestExtraction(source, source.attachments[0].id)
     }
 
     this.sendNotificationsForNewTasks((tasks ?? []).map(t => map(t.assignees ?? [], 'id')), workspaceId, dto.name, dto.date)
@@ -270,14 +279,14 @@ export class SourceService {
 
   async findInWorkspace(workspaceId: number) {
     const sources = await this.prisma.source.findMany({
-      where: { workspaceId, deletedAt: null, draft: false },
+      where: { workspaceId, deletedAt: null },
       include: SourceService.include
     })
 
     return this.withTaskCounts(sources)
   }
 
-  async findOne(id: number, user: User) {
+  async findOne(id: number, user: User, includeDrafts = false) {
     const source = await this.prisma.source.findUnique({
       where: { id, deletedAt: null },
       include: SourceService.include
@@ -292,84 +301,34 @@ export class SourceService {
       include: { permissions: { where: { userId: user.id } } }
     })
 
-    const tasks = await this.taskService.findFormattedBySource(source.id, workspace, user)
+    const tasks = await this.taskService.findFormattedBySource(
+      source.id,
+      workspace,
+      user,
+      undefined,
+      includeDrafts
+    )
 
     return { ...await this.withTasksCount(source), tasks }
   }
 
   async findOneAndEmit(id: number, user: User, urlName: string, event: SocketEventType) {
-    const result = await this.findOne(id, user)
+    const result = await this.findOne(id, user, true)
     this.socket.emitToUrlName(urlName, event, result)
     return result
   }
 
   async update(
-    { id, workspaceId, ...source }: Source,
+    { id, workspaceId }: Source,
     // TODO - fix
-    { tags, tasks, context, workspaceId: _, draft, ...dto }: UpdateSourceDto,
+    { tags, tasks, context, workspaceId: _, ...dto }: UpdateSourceDto,
     updatedById: number
   ) {
-    const isPublishing = source.draft && draft === false
-
-    if (isPublishing) {
-      const { publishedSource, draftTasks } = await this.prisma.$transaction(async tx => {
-        const draftTasks = await tx.task.findMany({
-          where: { sourceId: id, serialId: null, deletedAt: null },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-          select: { id: true, assigneeStatuses: { select: { assigneeId: true } } }
-        })
-
-        if (draftTasks.length > 0) {
-          const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
-
-          await Promise.all(draftTasks.map((task, index) => (
-            tx.task.update({
-              where: { id: task.id },
-              data: { serialId: lastSerialId + index + 1 }
-            })
-          )))
-
-          await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, draftTasks.length)
-        }
-
-        const updatedSource = await tx.source.update({
-          where: { id },
-          data: {
-            ...dto,
-            updatedById,
-            draft: false,
-            ...(tags !== undefined && {
-              tags: tagsSetOrCreateArgs(tags, workspaceId, updatedById)
-            })
-          },
-          include: SourceService.include
-        })
-
-        const publishedSource = await this.withTasksCount(updatedSource, tx)
-
-        return {
-          publishedSource,
-          draftTasks
-        }
-      })
-
-      this.sendNotificationsForNewTasks(
-        map(draftTasks, ({ assigneeStatuses }) => map(assigneeStatuses, 'assigneeId')),
-        workspaceId,
-        publishedSource.name,
-        publishedSource.date ?? undefined
-      )
-        .catch(e => console.error('Failed to send task created notifications:', e))
-
-      return publishedSource
-    }
-
     const updatedSource = await this.prisma.source.update({
       where: { id },
       data: {
         ...dto,
         updatedById,
-        draft,
         ...(tags !== undefined && {
           tags: tagsSetOrCreateArgs(tags, workspaceId, updatedById)
         })
@@ -380,26 +339,96 @@ export class SourceService {
     return this.withTasksCount(updatedSource)
   }
 
-  async extract(source: Source, sourceAttachment: SourceAttachment): Promise<SourceWithTaskCountsDto> {
+  // Publishes the given drafts in the order of `taskIds` and drops the other drafts of their documents
+  // FIX Save the whole review table in one request instead of one per row followed by this call
+  async publishTasks(
+    { id, workspaceId }: Source,
+    { taskIds }: PublishSourceTasksDto,
+    updatedById: number
+  ) {
+    const { source, publishedTasks } = await this.prisma.$transaction(async tx => {
+      const drafts = await tx.task.findMany({
+        where: { id: { in: taskIds }, sourceId: id, draft: true, deletedAt: null },
+        select: { id: true, assigneeStatuses: { select: { assigneeId: true } } }
+      })
+
+      const publishedTasks = sortBy(drafts, ({ id: taskId }) => taskIds.indexOf(taskId))
+
+      const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
+
+      await Promise.all(publishedTasks.map(({ id: taskId }, index) => (
+        tx.task.update({
+          where: { id: taskId },
+          data: { draft: false, serialId: lastSerialId + index + 1, updatedById }
+        })
+      )))
+
+      await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, publishedTasks.length)
+      await SourceAttachmentService.deleteDraftsTx(tx, { tasks: { some: { id: { in: taskIds } } } })
+
+      const source = await tx.source.findUniqueOrThrow({
+        where: { id },
+        include: SourceService.include
+      })
+
+      return { source, publishedTasks }
+    })
+
+    this.sendNotificationsForNewTasks(
+      map(publishedTasks, ({ assigneeStatuses }) => map(assigneeStatuses, 'assigneeId')),
+      workspaceId,
+      source.name,
+      source.date ?? undefined
+    )
+      .catch(e => console.error('Failed to send task created notifications:', e))
+
+    return this.withTasksCount(source)
+  }
+
+  async discardExtraction({ id }: Source, { id: attachmentId, extractionStatus }: SourceAttachment) {
+    const source = await this.prisma.$transaction(async tx => {
+      const { count } = await SourceAttachmentService.deleteDraftsTx(tx, { id: attachmentId })
+
+      // A published extraction keeps its status when the call is repeated, so its file is not extracted twice
+      if (count > 0 || extractionStatus !== ExtractionStatus.FINISHED_WITH_TASKS) {
+        await tx.sourceAttachment.update({
+          where: { id: attachmentId },
+          data: { extractionStatus: null }
+        })
+      }
+
+      return await tx.source.findUniqueOrThrow({
+        where: { id },
+        include: SourceService.include
+      })
+    })
+
+    return this.withTasksCount(source)
+  }
+
+  async extract(source: Source, sourceAttachment: SourceAttachment) {
     if (sourceAttachment.extractionStatus === ExtractionStatus.PENDING) {
       throw new BadRequestException('Attachment extraction is already pending!')
     }
 
-    const updatedSource = await this.prisma.source.update({
-      where: { id: source.id },
-      data: {
-        draft: true,
-        attachments: {
-          update: {
-            where: { id: sourceAttachment.id },
-            data: { extractionStatus: ExtractionStatus.PENDING }
+    const updatedSource = await this.prisma.$transaction(async tx => {
+      await SourceAttachmentService.deleteDraftsTx(tx, { id: sourceAttachment.id })
+
+      return await tx.source.update({
+        where: { id: source.id },
+        data: {
+          attachments: {
+            update: {
+              where: { id: sourceAttachment.id },
+              data: { extractionStatus: ExtractionStatus.PENDING }
+            }
           }
-        }
-      },
-      include: SourceService.include
+        },
+        include: SourceService.include
+      })
     })
-    
-    this.taskRunner.sendTask('vector.process_document', [source.id, sourceAttachment.id])
+
+    this.requestExtraction(source, sourceAttachment.id)
     return this.withTasksCount(updatedSource)
   }
 
@@ -413,22 +442,22 @@ export class SourceService {
     return this.withTasksCount(source)
   }
 
-  async processAiResult(source: Source, { context, attachmentId, ...dto }: GetAIExtractionCallbackDto) {
+  async processAiResult(source: Source, { attachmentId, error, tasks }: Pick<GetAIExtractionCallbackDto, 'attachmentId' | 'error' | 'tasks'>) {
     const workspace = await this.prisma.workspace.findUniqueOrThrow({
       where: { id: source.workspaceId },
       include: { permissions: { where: { userId: source.createdById } } }
     })
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: source.createdById } })
 
-    if (dto.error) {
+    if (error) {
       await this.prisma.sourceAttachment.update({
         where: { id: attachmentId },
-        data: { extractionStatus: dto.error }
+        data: { extractionStatus: error }
       })
       return await this.findOneAndEmit(source.id, user, workspace.urlName, SocketEventType.TASK_EXTRACTION_FINISHED)
     }
 
-    const assigneeIds = uniq(flatMap(dto.tasks, 'assigneeIds'))
+    const assigneeIds = uniq(flatMap(tasks, 'assigneeIds'))
 
     let validIds: number[] = []
     if (assigneeIds.length > 0) {
@@ -445,7 +474,7 @@ export class SourceService {
 
     const [notStartedStatus] = await this.taskService.findDefaultStatusInWorkspaces(source.workspaceId)
 
-    const aiTasks = dto.tasks ?? []
+    const aiTasks = tasks ?? []
     let createdTasks: Task[] = []
 
     try {
@@ -466,6 +495,8 @@ export class SourceService {
               deadlineType: deadlineType ?? DeadlineType.DATE,
               dueDate: deadlineDate ? new Date(deadlineDate) : undefined,
               creationType: TaskCreationType.AI,
+              draft: true,
+              sourceAttachmentId: attachmentId,
               workspaceId: source.workspaceId,
               statusId: notStartedStatus.id,
               sourceId: source.id,

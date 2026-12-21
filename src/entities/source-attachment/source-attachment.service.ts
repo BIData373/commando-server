@@ -32,10 +32,10 @@ export class SourceAttachmentService {
         {
           visibleToAssignees: true,
           source: {
-            draft: false,
             tasks: {
               some: {
                 deletedAt: null,
+                draft: false,
                 assigneeStatuses: {
                   some: {
                     assignee: {
@@ -52,11 +52,24 @@ export class SourceAttachmentService {
     } satisfies Prisma.SourceAttachmentWhereInput;
   }
 
+  // A draft only gets assignee statuses and views (saving the review marks its rows viewed)
+  static async deleteDraftsTx(tx: Prisma.TransactionClient, where: Prisma.SourceAttachmentWhereInput) {
+    const draftWhere = { draft: true, sourceAttachment: where } satisfies Prisma.TaskWhereInput;
+
+    await Promise.all([
+      tx.assigneeTaskStatus.deleteMany({ where: { task: draftWhere } }),
+      tx.userViewedTasks.deleteMany({ where: { task: draftWhere } })
+    ]);
+
+    return await tx.task.deleteMany({ where: draftWhere });
+  }
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly fileStorage: FileStorageService
   ) { }
 
+  // FIX Hash the file (sha256) on upload and store it, to spot a document that is already attached to the source
   async upload(file: Express.Multer.File) {
     const name = decodeMulterFilename(file.originalname);
     const key = await this.fileStorage.upload({ buffer: file.buffer, name, contentType: file.mimetype });
@@ -114,10 +127,15 @@ export class SourceAttachmentService {
     });
   }
 
+  // The document's drafts go with it; its published tasks keep living without it
   async remove({ id, key }: SourceAttachment) {
-    const removed = await this.prisma.sourceAttachment.delete({
-      where: { id },
-      include: SourceAttachmentService.include
+    const removed = await this.prisma.$transaction(async tx => {
+      await SourceAttachmentService.deleteDraftsTx(tx, { id });
+
+      return await tx.sourceAttachment.delete({
+        where: { id },
+        include: SourceAttachmentService.include
+      });
     });
 
     await this.fileStorage.delete(key);

@@ -11,6 +11,7 @@ import { CreateSourceDto } from './dto/request/create-source.dto';
 import { ExtractSourceDto } from './dto/request/extract-source.dto';
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto';
 import { GetManagerSourceIdDto, GetViewerSourceIdDto } from './dto/request/get-source-id.dto';
+import { PublishSourceTasksDto } from './dto/request/publish-source-tasks.dto';
 import { UpdateSourceDto } from './dto/request/update-source.dto';
 import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto';
 import { SourceWithTasksDto } from './dto/response/source-with-tasks.dto';
@@ -70,6 +71,18 @@ export class SourceController {
     return await this.sourceService.findOne(id, user);
   }
 
+  // The source with the drafts of its extraction, which only a manager reviews
+  @ApiOperation({ operationId: 'getSourceReview' })
+  @ApiParam({ name: 'id', type: Number })
+  @Get(':id/review')
+  @ApiOkResponse({ type: SourceWithTasksDto })
+  @TransformPlainToInstance(SourceWithTasksDto)
+  async findOneForReview(
+    @Param() { id, context: { user } }: GetManagerSourceIdDto
+  ) {
+    return await this.sourceService.findOne(id, user, true);
+  }
+
   @ApiOperation({ operationId: 'updateSource' })
   @ApiParam({ name: 'id', type: Number })
   @ApiBody({ type: UpdateSourceDto })
@@ -100,12 +113,41 @@ export class SourceController {
   @ApiParam({ name: 'id', type: Number })
   @ApiParam({ name: 'attachmentId', type: Number })
   @Post(':id/extract/:attachmentId')
-  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
   @TransformPlainToInstance(SourceWithTaskCountsDto)
   async extract(
     @Param() { context: { source, sourceAttachment } }: ExtractSourceDto
   ) {
     return await this.sourceService.extract(source, sourceAttachment);
+  }
+
+  @ApiOperation({ operationId: 'publishSourceTasks' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: PublishSourceTasksDto })
+  @UseInterceptors(
+    CopyDtosInRequest<PublishSourceTasksDto, GetManagerSourceIdDto>({ from: 'params.id', to: 'body.context.source', dto: GetManagerSourceIdDto })
+  )
+  @Post(':id/publish')
+  @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
+  async publishTasks(
+    @Req() { user }: Request,
+    @Param() { context: { source } }: GetManagerSourceIdDto,
+    @Body() dto: PublishSourceTasksDto
+  ) {
+    return await this.sourceService.publishTasks(source, dto, user.id);
+  }
+
+  @ApiOperation({ operationId: 'discardSourceExtraction' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiParam({ name: 'attachmentId', type: Number })
+  @Delete(':id/extract/:attachmentId')
+  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
+  async discardExtraction(
+    @Param() { context: { source, sourceAttachment } }: ExtractSourceDto
+  ) {
+    return await this.sourceService.discardExtraction(source, sourceAttachment);
   }
 
   @ApiOperation({ operationId: 'aiExtractionCallback' })
@@ -115,7 +157,7 @@ export class SourceController {
     CopyDtosInRequest<GetAIExtractionCallbackDto, GetManagerSourceIdDto>({ from: 'params.id', to: 'body.context.source', dto: GetManagerSourceIdDto })
   )
   @Post(':id/ai-result')
-  @ApiOkResponse({ type: SourceWithTasksDto })
+  @ApiCreatedResponse({ type: SourceWithTasksDto })
   @TransformPlainToInstance(SourceWithTasksDto)
   async aiCallback(
     @Param() { context: { source } }: GetManagerSourceIdDto,

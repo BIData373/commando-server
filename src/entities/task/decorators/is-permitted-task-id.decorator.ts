@@ -9,10 +9,12 @@ interface IIPermittedTaskId extends IContext<IUserContext> {
     taskId: number
 }
 
+// excludeDrafts refuses a draft by id: drafts are only reachable through their extraction review
 export function IsPermittedTaskId<TDto>(
     type: PermissionType,
     checkForAssignee: CheckForAssignee<TDto> = false,
-    contextField?: string
+    contextField?: string,
+    excludeDrafts = false
 ): PropertyDecorator {
     return applyDecorators(
         IdExists<'task', IIPermittedTaskId, 'taskId', number>(
@@ -28,7 +30,13 @@ export function IsPermittedTaskId<TDto>(
         ) as PropertyDecorator,
         IdExists<'task', IIPermittedTaskId, 'taskId', number>(
             'task',
-            { filterDeletedAt: true, contextField }
+            {
+                filterDeletedAt: true,
+                contextField,
+                ...(excludeDrafts && {
+                    findArgs: ({ value }) => ({ where: { id: value, deletedAt: null, draft: false } })
+                })
+            }
         ) as PropertyDecorator
     )
 }

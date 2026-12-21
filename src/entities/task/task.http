@@ -23,6 +23,48 @@ POST {{baseUrl}}/task
 
 ?? status == 201
 
+### Create Task — draft of a document's extraction (hidden and unnumbered until published)
+POST {{baseUrl}}/task
+...headers
+
+{
+  "title": "Draft of a review",
+  "deadlineType": "ROLLING",
+  "workspaceId": {{workspaceId}},
+  "sourceId": {{sourceId}},
+  "sourceAttachmentId": {{sourceAttachmentId}},
+  "draft": true
+}
+
+?? status == 201
+
+### Create Task — draft without its document (expect 400)
+POST {{baseUrl}}/task
+...headers
+
+{
+  "title": "Draft without its document",
+  "deadlineType": "ROLLING",
+  "workspaceId": {{workspaceId}},
+  "sourceId": {{sourceId}},
+  "draft": true
+}
+
+?? status == 400
+
+### Create Task — draft without a source (expect 400)
+POST {{baseUrl}}/task
+...headers
+
+{
+  "title": "Draft without a source",
+  "deadlineType": "ROLLING",
+  "workspaceId": {{workspaceId}},
+  "draft": true
+}
+
+?? status == 400
+
 ### Create Task — missing required fields (expect 400)
 POST {{baseUrl}}/task
 ...headers

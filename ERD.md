@@ -170,7 +170,6 @@ COMPLETED COMPLETED
     Int id "🗝️"
     String name 
     DateTime date "❓"
-    Boolean draft 
     Int workspace_id 
     DateTime created_at 
     DateTime updated_at 
@@ -218,6 +217,7 @@ COMPLETED COMPLETED
     String notes "❓"
     TaskCreationType creation_type 
     DateTime archived_at "❓"
+    Boolean draft 
     DateTime created_at 
     DateTime updated_at 
     DateTime deleted_at "❓"
@@ -226,6 +226,7 @@ COMPLETED COMPLETED
     Int deleted_by "❓"
     Int workspace_id 
     Int source_id "❓"
+    Int source_attachment_id "❓"
     Int status_id 
     DateTime status_updated_at 
     }
@@ -368,6 +369,7 @@ COMPLETED COMPLETED
     "tasks" }o--|o users : "deletedBy"
     "tasks" }o--|| workspaces : "workspace"
     "tasks" }o--|o sources : "source"
+    "tasks" }o--|o source_attachments : "sourceAttachment"
     "tasks" }o--|| workspace_statuses : "status"
     "tasks_history" |o--|| "HistoryAction" : "enum:action"
     "tasks_history" }o--|| tasks : "task"

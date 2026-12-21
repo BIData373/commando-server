@@ -8,16 +8,17 @@ import { ITaskContext } from "../../interfaces/task.interface"
 
 export function GetPermittedTaskIdDto<TDto>(
     type: PermissionType,
-    checkForAssignee: CheckForAssignee<TDto> = false
+    checkForAssignee: CheckForAssignee<TDto> = false,
+    excludeDrafts = false
 ) {
     class GetTaskIdDto extends GetContextDto<IUserContext & ITaskContext> {
         @ApiProperty()
-        @IsPermittedTaskId<TDto>(type, checkForAssignee, 'task')
+        @IsPermittedTaskId<TDto>(type, checkForAssignee, 'task', excludeDrafts)
         id: number
     }
 
     return GetTaskIdDto
 }
 
-export class GetViewerTaskIdDto extends GetPermittedTaskIdDto(PermissionType.VIEWER, true) { }
+export class GetViewerTaskIdDto extends GetPermittedTaskIdDto(PermissionType.VIEWER, true, true) { }
 export class GetManagerTaskIdDto extends GetPermittedTaskIdDto(PermissionType.MANAGER) { }

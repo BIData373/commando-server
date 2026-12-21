@@ -66,13 +66,10 @@ type TaskLatestUpdatePayload = Prisma.TaskGetPayload<{
 export class TaskService {
   static readonly TASK_ROW_ID_SEPARATOR = "_"
 
-  static readonly commonWhere: Prisma.TaskWhereInput = {
+  static readonly commonWhere = {
     deletedAt: null,
-    OR: [
-      { sourceId: null },
-      { source: { draft: false } }
-    ]
-  }
+    draft: false
+  } satisfies Prisma.TaskWhereInput
 
   static readonly orderBy = {
     createdAt: 'desc'
@@ -367,7 +364,7 @@ export class TaskService {
   }
 
   async create(
-    { tags, workspaceId, sourceId, assignees, context, ...dto }: CreateTaskDto,
+    { tags, workspaceId, sourceId, assignees, context, draft, ...dto }: CreateTaskDto,
     userId: number
   ) {
     const [notStartedStatus] = await this.findDefaultStatusInWorkspaces(workspaceId)
@@ -375,15 +372,11 @@ export class TaskService {
     const createdTask = await this.prisma.$transaction(async tx => {
       const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
 
-      // A draft source's tasks are numbered and announced when the source is published
-      const source = typeof sourceId === 'number'
-        ? await tx.source.findUniqueOrThrow({ where: { id: sourceId }, select: { draft: true } })
-        : null
-
       const task = await tx.task.create({
         data: {
           ...dto,
-          ...(!source?.draft && { serialId: lastSerialId + 1 }),
+          ...(!draft && { serialId: lastSerialId + 1 }),
+          draft,
           createdById: userId,
           updatedById: userId,
           workspaceId,
@@ -401,14 +394,14 @@ export class TaskService {
         include: TaskService.withWorkspaceInclude(userId, workspaceId)
       })
 
-      if (!source?.draft) {
+      if (!draft) {
         await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, 1)
       }
 
       return task
     })
 
-    if (!createdTask.source?.draft && assignees?.length) {
+    if (!draft && assignees?.length) {
       const users = await this.prisma.user.findMany({
         where: {
           assignees: {
@@ -444,8 +437,8 @@ export class TaskService {
     return await this.prisma.task.findMany({
       where: {
         workspaceId: workspace.id,
-        // A single source's tasks include its drafts, same as findBySource
-        ...(sourceId ? { sourceId, deletedAt: null } : TaskService.commonWhere)
+        ...TaskService.commonWhere,
+        ...(sourceId && { sourceId })
       },
       include: {
         ...TaskService.withArchivedInclude(user.id, SourceAttachmentService.accessibleWhere(user)),
@@ -603,11 +596,12 @@ export class TaskService {
     ).flat()
   }
 
-  async findBySource(sourceId: number, user: User, workspaceId?: number, isArchived?: boolean) {
+  async findBySource(sourceId: number, user: User, workspaceId?: number, isArchived?: boolean, includeDrafts = false) {
     return await this.prisma.task.findMany({
       where: {
         sourceId,
-        deletedAt: null
+        deletedAt: null,
+        ...(!includeDrafts && { draft: false })
       },
       include: {
         ...TaskService.withArchivedInclude(user.id, SourceAttachmentService.accessibleWhere(user)),
@@ -617,8 +611,8 @@ export class TaskService {
     })
   }
 
-  async findFormattedBySource(sourceId: number, workspace: WorkspaceWithPermissions, user: User, isArchived?: boolean) {
-    const tasks = await this.findBySource(sourceId, user, workspace.id, isArchived)
+  async findFormattedBySource(sourceId: number, workspace: WorkspaceWithPermissions, user: User, isArchived?: boolean, includeDrafts = false) {
+    const tasks = await this.findBySource(sourceId, user, workspace.id, isArchived, includeDrafts)
 
     return tasks.flatMap(task => TaskService.formatAdditionalTaskFields(
       task,
