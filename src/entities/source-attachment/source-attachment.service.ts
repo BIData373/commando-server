@@ -32,10 +32,10 @@ export class SourceAttachmentService {
         {
           visibleToAssignees: true,
           source: {
-            draft: false,
             tasks: {
               some: {
                 deletedAt: null,
+                draft: false,
                 assigneeStatuses: {
                   some: {
                     assignee: {

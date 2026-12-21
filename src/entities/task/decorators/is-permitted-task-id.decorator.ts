@@ -12,7 +12,9 @@ interface IIPermittedTaskId extends IContext<IUserContext> {
 export function IsPermittedTaskId<TDto>(
     type: PermissionType,
     checkForAssignee: CheckForAssignee<TDto> = false,
-    contextField?: string
+    contextField?: string,
+    // Drafts belong to the extraction review that made them, so reading one by its id is refused
+    excludeDrafts = false
 ): PropertyDecorator {
     return applyDecorators(
         IdExists<'task', IIPermittedTaskId, 'taskId', number>(
@@ -28,7 +30,13 @@ export function IsPermittedTaskId<TDto>(
         ) as PropertyDecorator,
         IdExists<'task', IIPermittedTaskId, 'taskId', number>(
             'task',
-            { filterDeletedAt: true, contextField }
+            {
+                filterDeletedAt: true,
+                contextField,
+                ...(excludeDrafts && {
+                    findArgs: ({ value }) => ({ where: { id: value, deletedAt: null, draft: false } })
+                })
+            }
         ) as PropertyDecorator
     )
 }

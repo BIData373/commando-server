@@ -10,7 +10,9 @@ import { GetManagerWorkspaceIdFieldDto, GetViewerWorkspaceIdFieldDto } from '../
 import { CreateSourceDto } from './dto/request/create-source.dto';
 import { ExtractSourceDto } from './dto/request/extract-source.dto';
 import { GetAIExtractionCallbackDto } from './dto/request/get-ai-extraction-callback.dto';
+import { GetIncludeDraftsDto } from './dto/request/get-include-drafts.dto';
 import { GetManagerSourceIdDto, GetViewerSourceIdDto } from './dto/request/get-source-id.dto';
+import { PublishSourceDto } from './dto/request/publish-source.dto';
 import { UpdateSourceDto } from './dto/request/update-source.dto';
 import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.dto';
 import { SourceWithTasksDto } from './dto/response/source-with-tasks.dto';
@@ -61,13 +63,15 @@ export class SourceController {
 
   @ApiOperation({ operationId: 'getSource' })
   @ApiParam({ name: 'id', type: Number })
+  @ApiQuery({ type: GetIncludeDraftsDto })
   @Get(':id')
   @ApiOkResponse({ type: SourceWithTasksDto })
   @TransformPlainToInstance(SourceWithTasksDto)
   async findOne(
-    @Param() { id, context: { user } }: GetViewerSourceIdDto
+    @Param() { id, context: { user } }: GetViewerSourceIdDto,
+    @Query() { includeDrafts }: GetIncludeDraftsDto
   ) {
-    return await this.sourceService.findOne(id, user);
+    return await this.sourceService.findOne(id, user, includeDrafts);
   }
 
   @ApiOperation({ operationId: 'updateSource' })
@@ -100,12 +104,37 @@ export class SourceController {
   @ApiParam({ name: 'id', type: Number })
   @ApiParam({ name: 'attachmentId', type: Number })
   @Post(':id/extract/:attachmentId')
-  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
   @TransformPlainToInstance(SourceWithTaskCountsDto)
   async extract(
     @Param() { context: { source, sourceAttachment } }: ExtractSourceDto
   ) {
     return await this.sourceService.extract(source, sourceAttachment);
+  }
+
+  @ApiOperation({ operationId: 'publishSource' })
+  @ApiParam({ name: 'id', type: Number })
+  @ApiBody({ type: PublishSourceDto })
+  @Post(':id/publish')
+  @ApiCreatedResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
+  async publish(
+    @Req() { user }: Request,
+    @Param() { context: { source } }: GetManagerSourceIdDto,
+    @Body() dto: PublishSourceDto
+  ) {
+    return await this.sourceService.publish(source, dto, user.id);
+  }
+
+  @ApiOperation({ operationId: 'discardSourceDrafts' })
+  @ApiParam({ name: 'id', type: Number })
+  @Delete(':id/drafts')
+  @ApiOkResponse({ type: SourceWithTaskCountsDto })
+  @TransformPlainToInstance(SourceWithTaskCountsDto)
+  async discardDrafts(
+    @Param() { context: { source } }: GetManagerSourceIdDto
+  ) {
+    return await this.sourceService.discardDrafts(source);
   }
 
   @ApiOperation({ operationId: 'aiExtractionCallback' })
@@ -115,7 +144,7 @@ export class SourceController {
     CopyDtosInRequest<GetAIExtractionCallbackDto, GetManagerSourceIdDto>({ from: 'params.id', to: 'body.context.source', dto: GetManagerSourceIdDto })
   )
   @Post(':id/ai-result')
-  @ApiOkResponse({ type: SourceWithTasksDto })
+  @ApiCreatedResponse({ type: SourceWithTasksDto })
   @TransformPlainToInstance(SourceWithTasksDto)
   async aiCallback(
     @Param() { context: { source } }: GetManagerSourceIdDto,

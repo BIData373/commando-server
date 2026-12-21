@@ -367,6 +367,52 @@ POST {{baseUrl}}/source/{{sourceId}}/ai-result
 
 ?? status == 201
 
+### Get Source by id — with the drafts of an extraction
+GET {{baseUrl}}/source/{{sourceId}}?includeDrafts=true
+...headers
+
+{{@response
+  exports.draftTaskId = response.parsedBody.tasks.find(task => task.draft)?.id;
+}}
+
+?? status == 200
+
+### Publish Source — drafts of an extraction
+POST {{baseUrl}}/source/{{sourceId}}/publish
+...headers
+
+{
+  "taskIds": [{{draftTaskId}}]
+}
+
+?? status == 201
+
+### Publish Source — no task ids (expect 400)
+POST {{baseUrl}}/source/{{sourceId}}/publish
+...headers
+
+{
+  "taskIds": []
+}
+
+?? status == 400
+
+### Publish Source — non-existent id (expect 400)
+POST {{baseUrl}}/source/99999/publish
+...headers
+
+{
+  "taskIds": [1]
+}
+
+?? status == 400
+
+### Discard Source Drafts
+DELETE {{baseUrl}}/source/{{sourceId}}/drafts
+...headers
+
+?? status == 200
+
 ### Delete Source — non-existent id (expect 400)
 DELETE {{baseUrl}}/source/99999
 ...headers

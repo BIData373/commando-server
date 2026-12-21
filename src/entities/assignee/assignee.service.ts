@@ -24,7 +24,8 @@ export class AssigneeService {
         taskStatuses: {
           where: {
             task: {
-              deletedAt: null
+              deletedAt: null,
+              draft: false
             }
           }
         }

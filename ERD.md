@@ -170,7 +170,6 @@ COMPLETED COMPLETED
     Int id "🗝️"
     String name 
     DateTime date "❓"
-    Boolean draft 
     Int workspace_id 
     DateTime created_at 
     DateTime updated_at 
@@ -218,6 +217,7 @@ COMPLETED COMPLETED
     String notes "❓"
     TaskCreationType creation_type 
     DateTime archived_at "❓"
+    Boolean draft 
     DateTime created_at 
     DateTime updated_at 
     DateTime deleted_at "❓"

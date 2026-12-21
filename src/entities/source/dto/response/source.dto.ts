@@ -19,9 +19,6 @@ export class SourceDto extends IdMetaFieldsDto {
   @Type(() => SourceAttachmentDto)
   attachments: SourceAttachmentDto[];
 
-  @ExposeProperty()
-  draft: boolean;
-
   @ExposeProperty({ type: [TagDto] })
   @Type(() => TagDto)
   tags: TagDto[];

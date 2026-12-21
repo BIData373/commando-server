@@ -9,6 +9,8 @@ model Task {
   notes        String?
   creationType TaskCreationType @default(HUMAN) @map("creation_type")
   archivedAt   DateTime?        @map("archived_at")
+  // A draft task is one an AI extraction created that has not been published yet: it has no serialId and is hidden everywhere but the extraction review
+  draft        Boolean          @default(false)
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
