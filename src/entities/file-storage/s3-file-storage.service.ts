@@ -6,7 +6,7 @@ import {
   S3Client,
   S3ServiceException
 } from '@aws-sdk/client-s3'
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -23,6 +23,7 @@ const DELETE_TIMEOUT_MS = 5_000
 
 @Injectable()
 export class S3FileStorageService extends FileStorageService {
+  private readonly logger = new Logger(S3FileStorageService.name)
   private readonly s3Client: S3Client | null = null
 
   constructor() {
@@ -31,13 +32,13 @@ export class S3FileStorageService extends FileStorageService {
     const missing = findMissingEnv(S3_REQUIRED_ENV)
 
     if (missing.length) {
-      console.warn(`[FileStorage] S3 client not initialized — missing env vars: ${missing.join(', ')}`)
+      this.logger.warn(`S3 client not initialized — missing env vars: ${missing.join(', ')}`)
       return
     }
 
     this.s3Client = createS3Client(REQUEST_TIMEOUT_MS)
 
-    console.log('[FileStorage] S3 client initialized')
+    this.logger.log('S3 client initialized')
   }
 
   private get client() {
@@ -69,7 +70,7 @@ export class S3FileStorageService extends FileStorageService {
 
       return key
     } catch (err) {
-      console.error('[FileStorage] Upload failed: ', S3FileStorageService.describeError(err))
+      this.logger.error('Upload failed', { err: S3FileStorageService.describeError(err) })
       throw new ServiceUnavailableException('File storage is unavailable')
     }
   }
@@ -95,7 +96,7 @@ export class S3FileStorageService extends FileStorageService {
         throw new NotFoundException('File not found in storage')
       }
 
-      console.error(`[FileStorage] Download failed for key "${key}"`, S3FileStorageService.describeError(err))
+      this.logger.error(`Download failed for key "${key}"`, { err: S3FileStorageService.describeError(err) })
       throw new ServiceUnavailableException('File storage is unavailable')
     }
   }
@@ -107,7 +108,7 @@ export class S3FileStorageService extends FileStorageService {
         { abortSignal: AbortSignal.timeout(DELETE_TIMEOUT_MS) }
       )
     } catch (err) {
-      console.error(`[FileStorage] Delete failed for key "${key}"`, S3FileStorageService.describeError(err))
+      this.logger.error(`Delete failed for key "${key}"`, { err: S3FileStorageService.describeError(err) })
     }
   }
 }

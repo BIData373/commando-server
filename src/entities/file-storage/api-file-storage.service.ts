@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
+import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
 import axios, { AxiosInstance, HttpStatusCode, isAxiosError } from 'axios'
 import { Readable } from 'node:stream'
 import { fileStorageApiKey, fileStorageAppName, fileStorageFolder, fileStorageUrl } from '../../common/consts/env'
@@ -25,6 +25,7 @@ const requiredEnv = {
 
 @Injectable()
 export class ApiFileStorageService extends FileStorageService {
+  private readonly logger = new Logger(ApiFileStorageService.name)
   private readonly httpClient: AxiosInstance | null = null
 
   constructor() {
@@ -33,7 +34,7 @@ export class ApiFileStorageService extends FileStorageService {
     const missing = findMissingEnv(requiredEnv)
 
     if (missing.length) {
-      console.warn(`[FileStorage] API client not initialized — missing env vars: ${missing.join(', ')}`)
+      this.logger.warn(`API client not initialized — missing env vars: ${missing.join(', ')}`)
       return
     }
 
@@ -45,7 +46,7 @@ export class ApiFileStorageService extends FileStorageService {
       }
     })
 
-    console.log('[FileStorage] API client initialized')
+    this.logger.log('API client initialized')
   }
 
   private get client() {
@@ -84,7 +85,7 @@ export class ApiFileStorageService extends FileStorageService {
 
       return String(data.id)
     } catch (err) {
-      console.error('[FileStorage] Upload failed: ', ApiFileStorageService.describeError(err))
+      this.logger.error('Upload failed', { err: ApiFileStorageService.describeError(err) })
       throw new ServiceUnavailableException('File storage is unavailable')
     }
   }
@@ -111,7 +112,7 @@ export class ApiFileStorageService extends FileStorageService {
         throw new NotFoundException('File not found in storage')
       }
 
-      console.error(`[FileStorage] Download failed for key "${key}"`, ApiFileStorageService.describeError(err))
+      this.logger.error(`Download failed for key "${key}"`, { err: ApiFileStorageService.describeError(err) })
       throw new ServiceUnavailableException('File storage is unavailable')
     }
   }
@@ -135,7 +136,7 @@ export class ApiFileStorageService extends FileStorageService {
         }
       )
     } catch (err) {
-      console.error(`[FileStorage] Delete failed for key "${key}"`, ApiFileStorageService.describeError(err))
+      this.logger.error(`Delete failed for key "${key}"`, { err: ApiFileStorageService.describeError(err) })
     }
   }
 }
