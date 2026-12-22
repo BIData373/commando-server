@@ -31,6 +31,11 @@ export const staticToken = process.env.STATIC_TOKEN
 export const useSSL = process.env.DB_USE_SSL === 'true'
 export const databaseUrl = process.env.DATABASE_URL!
 export const postgresPrismaUrl = process.env.POSTGRES_PRISMA_URL
+export const postgresHost = process.env.POSTGRES_HOST
+export const postgresPort = Number(process.env.PG_PORT)
+export const postgresUser = process.env.PGUSER
+export const postgresPassword = process.env.POSTGRES_PASSWORD
+export const postgresDatabase = process.env.POSTGRES_DATABASE
 
 export const fileStorageUrl = process.env.FILE_STORAGE_URL
 export const fileStorageApiKey = process.env.FILE_STORAGE_API_KEY

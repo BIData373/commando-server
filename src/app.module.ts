@@ -3,7 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { APP_INTERCEPTOR, APP_PIPE } from '@nestjs/core';
 import { LoggerModule } from 'pino-nestjs';
 import { PrettyOptions } from 'pino-pretty';
-import { envFilePath, isDev, serverPrefix } from './common/consts/env';
+import { envFilePath, isDev } from './common/consts/env';
 import { excludedLogHeaders } from './common/consts/headers';
 import { forbiddenExceptionFactory } from './common/functions/transform';
 import { BIGuard } from './common/guards/bi.guard';
@@ -108,7 +108,7 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
       .apply(WritableQueryMiddleware, AuthMiddleware)
-      .exclude(...[openApiRoute, `${openApiRoute}/{*path}`, ssoParamsRoute].map(route => `${serverPrefix}/${route}`))
+      .exclude(openApiRoute, `${openApiRoute}/{*path}`, ssoParamsRoute)
       .forRoutes('{*path}');
   }
 }
