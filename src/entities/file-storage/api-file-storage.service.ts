@@ -1,17 +1,28 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common'
-import axios, { AxiosInstance, HttpStatusCode, isAxiosError } from 'axios'
+import axios, { AxiosInstance, AxiosResponse, HttpStatusCode, isAxiosError } from 'axios'
 import { Readable } from 'node:stream'
 import { fileStorageApiKey, fileStorageAppName, fileStorageFolder, fileStorageUrl } from '../../common/consts/env'
+import { IId } from '../../common/interfaces/id.interface'
 import { FILE_STORAGE_AUTH_HEADERS, FILE_STORAGE_UPLOAD_HEADERS } from './consts/headers'
 import { FILE_STORAGE_ROUTES } from './consts/routes'
 import { FileStorageService } from './file-storage.service'
 import { buildRoutePath } from './functions/build-route-path'
 import { findMissingEnv } from './functions/find-missing-env'
+import { ICreateFolderBody } from './interfaces/create-folder-body.interface'
+import { IFileStorageEntry } from './interfaces/file-storage-entry.interface'
+import { IFileStorageFolderResult } from './interfaces/file-storage-folder-result.interface'
 import { IFileStorageUploadResult } from './interfaces/file-storage-upload-result.interface'
 import { IFileToStore } from './interfaces/file-to-store.interface'
+import { IFolderContents } from './interfaces/folder-contents.interface'
+import { IGetFolderQuery } from './interfaces/get-folder-query.interface'
 import { IPatchFsEntriesBody } from './interfaces/patch-fs-entries-body.interface'
 import { IStoredFile } from './interfaces/stored-file.interface'
+import { IStoredFileLocation } from './interfaces/stored-file-location.interface'
+import { FolderOrderBy } from './types/folder-order-by.enum'
 
+const FOLDER_PAGE_SIZE = 100
+const LIST_FOLDER_TIMEOUT_MS = 15_000
+const CREATE_FOLDER_TIMEOUT_MS = 5_000
 const UPLOAD_TIMEOUT_MS = 15_000
 const DOWNLOAD_TIMEOUT_MS = 15_000
 const DELETE_TIMEOUT_MS = 5_000
@@ -67,10 +78,90 @@ export class ApiFileStorageService extends FileStorageService {
     return err
   }
 
-  async upload({ buffer, name, contentType }: IFileToStore): Promise<string> {
+  private static readEntryId(data: Partial<IId> | undefined) {
+    if (data?.id === undefined || data.id === null) {
+      throw new Error('File storage response is missing an id')
+    }
+
+    return String(data.id)
+  }
+
+  private async trash(fsEntryId: string) {
+    await this.client.patch<unknown, unknown, IPatchFsEntriesBody>(
+      FILE_STORAGE_ROUTES.patchEntries,
+      {
+        fsEntriesToUpdate: [
+          {
+            fsEntryId,
+            fieldsToPatch: {
+              isTrashed: true
+            }
+          }
+        ]
+      },
+      {
+        timeout: DELETE_TIMEOUT_MS
+      }
+    )
+  }
+
+  async listFolderChildren(folderId: string) {
+    const children: IFileStorageEntry[] = []
+    let page: IFileStorageEntry[]
+
+    try {
+      do {
+        const { data } = await this.client.get<IFolderContents>(
+          buildRoutePath(FILE_STORAGE_ROUTES.getFolder, { id: folderId }),
+          {
+            params: {
+              limit: FOLDER_PAGE_SIZE,
+              offset: children.length,
+              orderBy: FolderOrderBy.ASC
+            } satisfies IGetFolderQuery,
+            timeout: LIST_FOLDER_TIMEOUT_MS
+          }
+        )
+
+        page = data.children
+        children.push(...page)
+      } while (page.length > 0)
+
+      return children
+    } catch (err) {
+      this.logger.error(`Listing folder "${folderId}" failed`, { err: ApiFileStorageService.describeError(err) })
+      throw new ServiceUnavailableException('File storage is unavailable')
+    }
+  }
+
+  async createFolder(name: string) {
+    try {
+      const { data } = await this.client.post<IFileStorageFolderResult, AxiosResponse<IFileStorageFolderResult>, ICreateFolderBody>(
+        buildRoutePath(FILE_STORAGE_ROUTES.createFolder, { parentFolder: fileStorageFolder! }),
+        { name },
+        {
+          timeout: CREATE_FOLDER_TIMEOUT_MS
+        }
+      )
+
+      return ApiFileStorageService.readEntryId(data)
+    } catch (err) {
+      this.logger.error(`Folder creation failed for "${name}"`, { err: ApiFileStorageService.describeError(err) })
+
+      if (this.httpClient && !(isAxiosError(err) && err.response)) {
+        this.logger.warn(
+          `Folder "${name}" may have been created under "${fileStorageFolder}" without its id being returned, so it was not cleaned up — check for an orphan folder`
+        )
+      }
+
+      throw new ServiceUnavailableException('Failed to create the attachment folder in file storage')
+    }
+  }
+
+  async uploadToFolder({ buffer, name, contentType }: IFileToStore, folder: string) {
     try {
       const { data } = await this.client.post<IFileStorageUploadResult>(
-        buildRoutePath(FILE_STORAGE_ROUTES.upload, { folder: fileStorageFolder! }),
+        buildRoutePath(FILE_STORAGE_ROUTES.upload, { folder }),
         buffer,
         {
           headers: {
@@ -83,10 +174,30 @@ export class ApiFileStorageService extends FileStorageService {
         }
       )
 
-      return String(data.id)
+      return ApiFileStorageService.readEntryId(data)
     } catch (err) {
-      this.logger.error('Upload failed', { err: ApiFileStorageService.describeError(err) })
+      this.logger.error(`Upload to folder "${folder}" failed`, { err: ApiFileStorageService.describeError(err) })
       throw new ServiceUnavailableException('File storage is unavailable')
+    }
+  }
+
+  async upload(file: IFileToStore, folderName: string): Promise<IStoredFileLocation> {
+    const folder = await this.createFolder(folderName)
+
+    try {
+      return {
+        key: await this.uploadToFolder(file, folder),
+        folderKey: folder
+      }
+    } catch (err) {
+      await this.trash(folder).catch((trashErr: unknown) => {
+        this.logger.error(
+          `Cleanup of folder "${folder}" failed — it is orphaned in storage, along with any file stored in it before the upload failed`,
+          { err: ApiFileStorageService.describeError(trashErr) }
+        )
+      })
+
+      throw err
     }
   }
 
@@ -117,26 +228,13 @@ export class ApiFileStorageService extends FileStorageService {
     }
   }
 
-  async delete(key: string): Promise<void> {
+  async delete({ key, folderKey }: IStoredFileLocation): Promise<void> {
     try {
-      await this.client.patch<unknown, unknown, IPatchFsEntriesBody>(
-        FILE_STORAGE_ROUTES.patchEntries,
-        {
-          fsEntriesToUpdate: [
-            {
-              fsEntryId: key,
-              fieldsToPatch: {
-                isTrashed: true
-              }
-            }
-          ]
-        },
-        {
-          timeout: DELETE_TIMEOUT_MS
-        }
-      )
+      await this.trash(folderKey ?? key)
     } catch (err) {
-      this.logger.error(`Delete failed for key "${key}"`, { err: ApiFileStorageService.describeError(err) })
+      const target = folderKey ? `folder "${folderKey}" of file "${key}"` : `file "${key}"`
+
+      this.logger.error(`Delete failed for ${target} — it is orphaned in storage`, { err: ApiFileStorageService.describeError(err) })
     }
   }
 }
