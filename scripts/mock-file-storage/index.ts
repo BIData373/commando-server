@@ -1,14 +1,45 @@
 import express, { NextFunction, Request, Response } from 'express';
 import { FILE_STORAGE_UPLOAD_HEADERS } from '../../src/entities/file-storage/consts/headers';
 import { FILE_STORAGE_ROUTES } from '../../src/entities/file-storage/consts/routes';
+import { ICreateFolderBody } from '../../src/entities/file-storage/interfaces/create-folder-body.interface';
+import { IFileStorageFolderResult } from '../../src/entities/file-storage/interfaces/file-storage-folder-result.interface';
 import { IFileStorageUploadResult } from '../../src/entities/file-storage/interfaces/file-storage-upload-result.interface';
+import { IFolderContents } from '../../src/entities/file-storage/interfaces/folder-contents.interface';
 import { IPatchFsEntriesBody } from '../../src/entities/file-storage/interfaces/patch-fs-entries-body.interface';
 import { DEFAULT_CONTENT_TYPE, MAX_UPLOAD_BYTES, PORT, STORAGE_DIR } from './consts';
-import { findFile, initStorage, patchEntry, saveFile } from './storage';
+import { createFolder, findFile, hasFileNamed, initStorage, listFolder, patchEntry, saveFile } from './storage';
 
 const app = express();
 
 app.use(express.json());
+
+app.post(FILE_STORAGE_ROUTES.createFolder, async (req: Request<{ parentFolder: string }, unknown, ICreateFolderBody>, res) => {
+  const name = req.body?.name;
+
+  if (!name) {
+    res.status(400).json({ message: 'Missing "name"' });
+    return;
+  }
+
+  const id = await createFolder(req.params.parentFolder, String(name));
+  const result: IFileStorageFolderResult = { id };
+
+  console.log(`[MockFileStorage] Created folder ${id} (${req.params.parentFolder}/${name})`);
+  res.status(201).json(result);
+});
+
+app.get(FILE_STORAGE_ROUTES.getFolder, async (req: Request<{ id: string }>, res) => {
+  const { folder, children } = await listFolder(req.params.id);
+  const offset = Number(req.query.offset ?? 0);
+  const limit = req.query.limit === undefined ? children.length : Number(req.query.limit);
+
+  const result: IFolderContents = {
+    folder,
+    children: children.slice(offset, offset + limit)
+  };
+
+  res.json(result);
+});
 
 app.post(
   FILE_STORAGE_ROUTES.upload,
@@ -39,7 +70,14 @@ app.post(
     }
 
     const name = decodeURIComponent(encodedName);
-    const id = await saveFile({ buffer, name, contentType }, String(req.params.folder));
+    const folder = String(req.params.folder);
+
+    if (await hasFileNamed(folder, name)) {
+      res.status(409).json({ message: `A file named "${name}" already exists in folder ${folder}` });
+      return;
+    }
+
+    const id = await saveFile({ buffer, name, contentType }, folder);
     console.log(`[MockFileStorage] Stored ${id} (${name}, ${buffer.length} bytes)`);
 
     const result: IFileStorageUploadResult = { id };

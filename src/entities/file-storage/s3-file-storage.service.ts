@@ -16,6 +16,7 @@ import { createS3Client, S3_REQUIRED_ENV } from './functions/create-s3-client'
 import { findMissingEnv } from './functions/find-missing-env'
 import { IFileToStore } from './interfaces/file-to-store.interface'
 import { IStoredFile } from './interfaces/stored-file.interface'
+import { IStoredFileLocation } from './interfaces/stored-file-location.interface'
 
 const KEY_PREFIX = 'sources'
 const REQUEST_TIMEOUT_MS = 15_000
@@ -57,7 +58,7 @@ export class S3FileStorageService extends FileStorageService {
     return err
   }
 
-  async upload({ buffer, name, contentType }: IFileToStore): Promise<string> {
+  async upload({ buffer, name, contentType }: IFileToStore): Promise<IStoredFileLocation> {
     const key = `${KEY_PREFIX}/${randomUUID()}${path.extname(name)}`
 
     try {
@@ -68,9 +69,24 @@ export class S3FileStorageService extends FileStorageService {
         ContentType: contentType
       }))
 
-      return key
+      return { key, folderKey: null }
     } catch (err) {
-      this.logger.error('Upload failed', { err: S3FileStorageService.describeError(err) })
+      this.logger.error(`Upload failed for key "${key}"`, { err: S3FileStorageService.describeError(err) })
+
+      if (this.s3Client && !(err instanceof S3ServiceException)) {
+        this.logger.warn(`Upload for key "${key}" got no response from S3 — deleting it in case the object was stored`)
+
+        try {
+          await this.deleteObject(key)
+          this.logger.log(`Cleanup of key "${key}" after the failed upload succeeded`)
+        } catch (cleanupErr) {
+          this.logger.error(
+            `Cleanup of key "${key}" after the failed upload failed — the object may be orphaned in the bucket`,
+            { err: S3FileStorageService.describeError(cleanupErr) }
+          )
+        }
+      }
+
       throw new ServiceUnavailableException('File storage is unavailable')
     }
   }
@@ -101,14 +117,18 @@ export class S3FileStorageService extends FileStorageService {
     }
   }
 
-  async delete(key: string): Promise<void> {
+  private async deleteObject(key: string) {
+    await this.client.send(
+      new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }),
+      { abortSignal: AbortSignal.timeout(DELETE_TIMEOUT_MS) }
+    )
+  }
+
+  async delete({ key }: IStoredFileLocation): Promise<void> {
     try {
-      await this.client.send(
-        new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }),
-        { abortSignal: AbortSignal.timeout(DELETE_TIMEOUT_MS) }
-      )
+      await this.deleteObject(key)
     } catch (err) {
-      this.logger.error(`Delete failed for key "${key}"`, { err: S3FileStorageService.describeError(err) })
+      this.logger.error(`Delete failed for key "${key}" — the object is orphaned in the bucket`, { err: S3FileStorageService.describeError(err) })
     }
   }
 }

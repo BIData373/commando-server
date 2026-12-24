@@ -103,7 +103,7 @@ export class TaskService {
         include: {
           tags: true,
           attachments: {
-            where: attachmentsWhere,
+            where: { ...attachmentsWhere, ...SourceAttachmentService.storedWhere },
             include: SourceAttachmentService.include,
             orderBy: { createdAt: 'asc' }
           }

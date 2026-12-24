@@ -182,7 +182,8 @@ COMPLETED COMPLETED
 
   "source_attachments" {
     Int id "🗝️"
-    String key 
+    String key "❓"
+    String folder_key "❓"
     String name 
     Int size "❓"
     ExtractionStatus extraction_status "❓"

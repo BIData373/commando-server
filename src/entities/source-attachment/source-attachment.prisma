@@ -1,6 +1,7 @@
 model SourceAttachment {
   id                 Int               @id @default(autoincrement())
-  key                String            @unique
+  key                String?           @unique
+  folderKey          String?           @map("folder_key")
   name               String
   size               Int?
   extractionStatus   ExtractionStatus? @map("extraction_status")
