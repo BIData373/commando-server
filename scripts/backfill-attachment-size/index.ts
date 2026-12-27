@@ -1,8 +1,6 @@
-import { PrismaPg } from '@prisma/adapter-pg';
-import { readFileSync } from 'node:fs';
-import { dbSSLCertName, dbSSLKeyName, postgresDatabase, postgresHost, postgresPassword, postgresPort, postgresPrismaUrl, postgresUser, serverPrefix, staticToken, useSSL } from '../../src/common/consts/env';
-import { saveDatabaseCertificates } from '../../src/common/functions/ssl';
+import { serverPrefix, staticToken } from '../../src/common/consts/env';
 import { staticTokenHeader } from '../../src/common/consts/headers';
+import { createPrismaAdapter } from '../../src/common/functions/prisma-adapter';
 import { PrismaClient } from '../../src/types/prisma';
 
 const SERVER_URL_ARG = '--server-url=';
@@ -16,28 +14,7 @@ if (!serverUrl || !staticToken) {
   process.exit(1);
 }
 
-if (useSSL) {
-  saveDatabaseCertificates();
-}
-
-const prisma = new PrismaClient({
-  adapter: new PrismaPg(postgresPrismaUrl
-    ? { connectionString: postgresPrismaUrl }
-    : {
-      host: postgresHost,
-      port: postgresPort,
-      user: postgresUser,
-      password: postgresPassword,
-      database: postgresDatabase,
-      ...(useSSL && {
-        ssl: {
-          cert: readFileSync(dbSSLCertName!),
-          key: readFileSync(dbSSLKeyName!),
-          rejectUnauthorized: false
-        }
-      })
-    })
-});
+const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
 // HEAD on the app's download proxy: same auth/permission path as the client, no body comes back
 async function fetchSize(id: number) {

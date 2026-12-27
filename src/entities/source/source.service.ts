@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common'
+import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { countBy, flatMap, intersection, keyBy, map, omit, sortBy, uniq } from 'lodash'
 import { aiExtractionMock, chatUrl, discussionNotificationTemplate, messageRelayUsername, taskRunnerEnabled, vectorUrl } from '../../common/consts/env'
 import { renderTemplate } from '../../common/functions/template'
@@ -7,6 +7,7 @@ import { SocketGateway } from '../../socket/socket.gateway'
 import { SocketEventType } from '../../socket/types/socket-event-type.enum'
 import { TaskRunnerService } from '../../task-runner/task-runner.service'
 import { DeadlineType, ExtractionStatus, Prisma, Source, SourceAttachment, Task, TaskCreationType, User, Workspace } from '../../types/prisma'
+import { IStoredFileLocation } from '../file-storage/interfaces/stored-file-location.interface'
 import { MessageRelayService } from '../services/message-relay.service'
 import { SourceAttachmentService } from '../source-attachment/source-attachment.service'
 import { tagsConnectOrCreateArgs, tagsSetOrCreateArgs } from '../tag/functions/tag-args'
@@ -21,6 +22,8 @@ import { SourceWithTaskCountsDto } from './dto/response/source-with-task-counts.
 import { SourceIdWithTaskCounts } from './types/source-id-with-task-counts.type'
 import { SourcePayload } from './types/source-payload.type'
 
+const ATTACHMENT_UPLOAD_TRANSACTION_TIMEOUT_MS = 30_000
+
 @Injectable()
 export class SourceService {
   static readonly include = {
@@ -31,6 +34,7 @@ export class SourceService {
       }
     },
     attachments: {
+      where: SourceAttachmentService.storedWhere,
       include: SourceAttachmentService.include,
       orderBy: { createdAt: 'asc' }
     },
@@ -38,6 +42,8 @@ export class SourceService {
     updatedBy: true,
     deletedBy: true
   } satisfies Prisma.SourceInclude;
+
+  private readonly logger = new Logger(SourceService.name)
 
   constructor(
     private readonly prisma: PrismaService,
@@ -146,7 +152,8 @@ export class SourceService {
       throw new BadRequestException('An attachment is required for AI extraction')
     }
 
-    const attachment = file && await this.sourceAttachmentService.upload(file)
+    const fileToStore = file && SourceAttachmentService.toFileToStore(file)
+    let attachmentLocation: IStoredFileLocation | undefined
 
     let notStartedStatusId: number | undefined
 
@@ -155,6 +162,11 @@ export class SourceService {
       notStartedStatusId = notStartedStatus.id
     }
 
+    const include = {
+      ...SourceService.include,
+      tasks: { select: { id: true } }
+    } satisfies Prisma.SourceInclude
+
     const source = await this.prisma.$transaction(async tx => {
       const lastSerialId = await TaskService.getLastSerialId(tx, workspaceId, true)
 
@@ -162,17 +174,6 @@ export class SourceService {
         data: {
           ...dto,
           workspaceId,
-          ...(attachment && {
-            attachments: {
-              create: {
-                ...attachment,
-                extractionStatus: aiExtraction ? ExtractionStatus.PENDING : undefined,
-                visibleToAssignees: attachmentVisibleToAssignees,
-                createdById: userId,
-                updatedById: userId
-              }
-            }
-          }),
           ...(tags !== undefined && ({
             tags: tagsConnectOrCreateArgs(tags, workspaceId, userId)
           })),
@@ -198,18 +199,45 @@ export class SourceService {
           createdById: userId,
           updatedById: userId
         },
-        include: {
-          ...SourceService.include,
-          tasks: { select: { id: true } }
-        }
+        include
       })
 
       await WorkspaceService.bumpSerialIdsTx(tx, workspaceId, tasks?.length ?? 0)
 
-      return created
-    }).catch(async err => {
-      if (attachment) {
-        await this.sourceAttachmentService.deleteFile(attachment.key)
+      if (!fileToStore) {
+        return created
+      }
+
+      const { id: attachmentId } = await tx.sourceAttachment.create({
+        data: {
+          name: fileToStore.name,
+          extractionStatus: aiExtraction ? ExtractionStatus.PENDING : undefined,
+          visibleToAssignees: attachmentVisibleToAssignees,
+          sourceId: created.id,
+          createdById: userId,
+          updatedById: userId
+        },
+        select: { id: true }
+      })
+
+      attachmentLocation = await this.sourceAttachmentService.upload(attachmentId, fileToStore)
+
+      return await tx.source.update({
+        where: { id: created.id },
+        data: {
+          attachments: {
+            update: {
+              where: { id: attachmentId },
+              data: attachmentLocation
+            }
+          }
+        },
+        include
+      })
+    }, { timeout: ATTACHMENT_UPLOAD_TRANSACTION_TIMEOUT_MS }).catch(async err => {
+      if (attachmentLocation) {
+        this.logger.warn(`Source creation rolled back after its attachment was uploaded as "${attachmentLocation.key}" — trashing the file`)
+        await this.sourceAttachmentService.deleteFile(attachmentLocation)
       }
 
       throw err
