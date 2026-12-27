@@ -1,11 +1,10 @@
-import { PrismaPg } from '@prisma/adapter-pg'
 import repl from 'node:repl'
-import { databaseUrl } from '../src/common/consts/env'
+import { createPrismaAdapter } from '../src/common/functions/prisma-adapter'
 import { Prisma, PrismaClient } from '../src/types/prisma/client'
 
 async function main() {
   const prisma = new PrismaClient({
-    adapter: new PrismaPg({ connectionString: databaseUrl })
+    adapter: createPrismaAdapter()
   })
   await prisma.$connect()
 

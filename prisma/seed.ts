@@ -1,11 +1,8 @@
-import { PrismaPg } from '@prisma/adapter-pg';
-import { databaseUrl, postgresPrismaUrl } from '../src/common/consts/env';
+import { createPrismaAdapter } from '../src/common/functions/prisma-adapter';
 import { DEFAULT_STATUSES } from '../src/entities/workspace-status/consts/default-statuses';
 import { DeadlineType, ExtractionStatus, HistoryAction, PermissionType, PrismaClient, TaskCreationType, WorkspaceStatusType } from '../src/types/prisma';
 
-const connectionString = postgresPrismaUrl ?? databaseUrl
-const adapter = new PrismaPg({ connectionString })
-const prisma = new PrismaClient({ adapter });
+const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 
 // ── Overload mode (performance testing) ─────────────────────────────────────
 // Adds a pile of generated tasks/assignees to workspace 1 (hativa) on top of the hand-written seed.

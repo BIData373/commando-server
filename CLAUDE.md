@@ -239,6 +239,7 @@ Always export the service. Register the module in `AppModule`'s `imports`.
 * **Never read `process.env` outside `src/common/consts/env.ts`.** Add a named export there and import it.
 * Booleans are normalized at the const (`=== 'true'`), so consumers get real booleans.
 * Document new vars in `config/dev/.env.example`.
+* Scripts and the seed connect with `new PrismaClient({ adapter: createPrismaAdapter() })` from `common/functions/prisma-adapter.ts`, which mirrors `PrismaService` (`POSTGRES_PRISMA_URL`, else host/port + SSL). Don't build a `PrismaPg` from `DATABASE_URL` directly.
 
 ### File storage
 

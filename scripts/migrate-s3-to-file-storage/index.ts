@@ -1,14 +1,12 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
-import { PrismaPg } from '@prisma/adapter-pg';
 import {
-  databaseUrl,
   fileStorageApiKey,
   fileStorageAppName,
   fileStorageFolder,
   fileStorageUrl,
-  postgresPrismaUrl,
   s3Bucket
 } from '../../src/common/consts/env';
+import { createPrismaAdapter } from '../../src/common/functions/prisma-adapter';
 import { ApiFileStorageService } from '../../src/entities/file-storage/api-file-storage.service';
 import { createS3Client, S3_REQUIRED_ENV } from '../../src/entities/file-storage/functions/create-s3-client';
 import { findMissingEnv } from '../../src/entities/file-storage/functions/find-missing-env';
@@ -33,7 +31,7 @@ if (missing.length) {
 
 const s3 = createS3Client(S3_DOWNLOAD_TIMEOUT_MS);
 
-const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: postgresPrismaUrl ?? databaseUrl }) });
+const prisma = new PrismaClient({ adapter: createPrismaAdapter() });
 const fileStorage = new ApiFileStorageService();
 
 async function downloadFromS3(key: string) {
