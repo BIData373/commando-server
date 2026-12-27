@@ -185,8 +185,10 @@ export class ApiFileStorageService extends FileStorageService {
     const folder = await this.createFolder(folderName)
 
     try {
+      const key = await this.uploadToFolder(file, folder)
+
       return {
-        key: await this.uploadToFolder(file, folder),
+        key,
         folderKey: folder
       }
     } catch (err) {

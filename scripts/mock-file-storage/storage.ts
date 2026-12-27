@@ -31,7 +31,8 @@ function foldersPath() {
 
 async function readFolders() {
   try {
-    const stored: IStoredFolder[] = JSON.parse(await readFile(foldersPath(), 'utf8'));
+    const raw = await readFile(foldersPath(), 'utf8');
+    const stored: IStoredFolder[] = JSON.parse(raw);
 
     return stored;
   } catch {
@@ -75,7 +76,8 @@ export async function initStorage() {
 
   folders = await readFolders();
 
-  const ids = (await readdir(STORAGE_DIR))
+  const entries = await readdir(STORAGE_DIR);
+  const ids = entries
     .filter((name) => ID_PATTERN.test(name))
     .map(Number)
     .concat(folders.map(({ id }) => id));
@@ -97,7 +99,8 @@ export async function createFolder(parentFolder: string, name: string) {
 }
 
 async function readActiveFiles() {
-  const ids = (await readdir(STORAGE_DIR)).filter((entry) => ID_PATTERN.test(entry));
+  const entries = await readdir(STORAGE_DIR);
+  const ids = entries.filter((entry) => ID_PATTERN.test(entry));
   const files = await Promise.all(ids.map(async (id) => ({ id, meta: await readMeta(id) })));
 
   return files.flatMap(({ id, meta }) => meta && !meta.isTrashed ? [{ id, meta }] : []);

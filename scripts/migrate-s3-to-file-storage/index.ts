@@ -44,8 +44,10 @@ async function downloadFromS3(key: string) {
     throw new Error('Empty S3 body');
   }
 
+  const bytes = await Body.transformToByteArray();
+
   return {
-    buffer: Buffer.from(await Body.transformToByteArray()),
+    buffer: Buffer.from(bytes),
     contentType: ContentType ?? 'application/octet-stream'
   };
 }
@@ -58,10 +60,13 @@ async function store(id: number, file: IFileToStore, folderIds: Map<string, stri
     const folderKey = await fileStorage.createFolder(folderName);
     folderIds.set(folderName, folderKey);
 
-    return { key: await fileStorage.uploadToFolder(file, folderKey), folderKey };
+    const key = await fileStorage.uploadToFolder(file, folderKey);
+
+    return { key, folderKey };
   }
 
-  const existingFile = (await fileStorage.listFolderChildren(existingFolder)).find((child) => child.name === file.name);
+  const children = await fileStorage.listFolderChildren(existingFolder);
+  const existingFile = children.find((child) => child.name === file.name);
 
   if (existingFile) {
     console.log(`[Migrate] #${id} "${file.name}" — reusing file ${existingFile.id} from an earlier run`);
@@ -71,7 +76,9 @@ async function store(id: number, file: IFileToStore, folderIds: Map<string, stri
 
   console.log(`[Migrate] #${id} "${file.name}" — reusing folder ${existingFolder} from an earlier run`);
 
-  return { key: await fileStorage.uploadToFolder(file, existingFolder), folderKey: existingFolder };
+  const key = await fileStorage.uploadToFolder(file, existingFolder);
+
+  return { key, folderKey: existingFolder };
 }
 
 async function main() {
@@ -83,9 +90,8 @@ async function main() {
 
   console.log(`[Migrate] ${attachments.length} attachment(s) to migrate${dryRun ? ' (dry run)' : ''}`);
 
-  const folderIds = new Map(
-    (await fileStorage.listFolderChildren(fileStorageFolder!)).map(({ id, name }) => [name, String(id)])
-  );
+  const folders = await fileStorage.listFolderChildren(fileStorageFolder!);
+  const folderIds = new Map(folders.map(({ id, name }) => [name, String(id)]));
 
   const failed: number[] = [];
   let migrated = 0;
