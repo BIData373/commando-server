@@ -4,6 +4,7 @@ import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiOperation, 
 import { TransformPlainToInstance } from 'class-transformer';
 import { Request } from 'express';
 import { memoryStorage } from 'multer';
+import { fileUploadLimitBytes } from '../../common/consts/env';
 import { AddUserToContextInterceptor } from '../../common/interceptors/add-user-to-context.interceptor';
 import { CreateSourceAttachmentDto } from './dto/request/create-source-attachment.dto';
 import { GetAccessibleSourceAttachmentIdDto, GetManagerSourceAttachmentIdDto } from './dto/request/get-source-attachment-id.dto';
@@ -23,7 +24,7 @@ export class SourceAttachmentController {
   @UseInterceptors(
     FileInterceptor('attachment', {
       storage: memoryStorage(),
-      limits: { fileSize: 30 * 1024 * 1024 }
+      limits: { fileSize: fileUploadLimitBytes }
     }),
     AddUserToContextInterceptor
   )

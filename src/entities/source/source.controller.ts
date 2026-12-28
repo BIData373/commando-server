@@ -4,6 +4,7 @@ import { ApiBody, ApiConsumes, ApiCreatedResponse, ApiOkResponse, ApiOperation, 
 import { TransformPlainToInstance } from 'class-transformer';
 import { Request } from 'express';
 import { memoryStorage } from 'multer';
+import { fileUploadLimitBytes } from '../../common/consts/env';
 import { AddUserToContextInterceptor } from '../../common/interceptors/add-user-to-context.interceptor';
 import { CopyDtosInRequest } from '../../common/interceptors/copy-dtos-in-request.interceptor';
 import { GetManagerWorkspaceIdFieldDto, GetViewerWorkspaceIdFieldDto } from '../workspace/dto/request/get-workspace-id-field.dto';
@@ -29,7 +30,7 @@ export class SourceController {
   @UseInterceptors(
     FileInterceptor('attachment', {
       storage: memoryStorage(),
-      limits: { fileSize: 30 * 1024 * 1024 }
+      limits: { fileSize: fileUploadLimitBytes }
     }),
     AddUserToContextInterceptor,
     CopyDtosInRequest<CreateSourceDto, CreateSourceDto>({

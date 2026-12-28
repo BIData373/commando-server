@@ -42,6 +42,7 @@ export const fileStorageApiKey = process.env.FILE_STORAGE_API_KEY
 export const fileStorageAppName = process.env.FILE_STORAGE_APP_NAME
 export const fileStorageFolder = process.env.FILE_STORAGE_FOLDER
 export const fileStorageDriver = process.env.FILE_STORAGE_DRIVER === 's3' ? 's3' : 'api'
+export const fileUploadLimitBytes = (Number(process.env.VITE_FILE_UPLOAD_LIMIT_MB) || 30) * 1024 * 1024
 
 export const s3Region = process.env.S3_REGION
 export const s3AccessKeyId = process.env.S3_ACCESS_KEY_ID

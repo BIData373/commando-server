@@ -100,7 +100,7 @@ Then: move DTOs into `dto/request` + `dto/response`, replace the generated place
 1. **INGEST**: Review provided files/schemas.
 2. **PLAN**: List changes. Ensure DTO isolation and service-layer logic.
 3. **EXECUTE**: Output fully refactored, production-ready code.
-4. **DOCUMENT**: Add new env vars to `src/common/consts/env.ts` and `config/dev/.env.example`; update this file if patterns evolve.
+4. **DOCUMENT**: Add new env vars to `src/common/consts/env.ts` and the matching example file (`config/common.env.example` when shared by every environment, `config/<ENV>/.env.example` of each environment that uses it when per-environment); update this file if patterns evolve.
 
 ---
 
@@ -238,8 +238,8 @@ Always export the service. Register the module in `AppModule`'s `imports`.
 * Values live in `config/common.env` and `config/<ENV>/.env`, loaded by `src/common/consts/env.ts` (which calls `dotenv.config` at import time).
 * **Never read `process.env` outside `src/common/consts/env.ts`.** Add a named export there and import it.
 * Booleans are normalized at the const (`=== 'true'`), so consumers get real booleans.
-* Document new vars in `config/dev/.env.example`.
 * Scripts and the seed connect with `new PrismaClient({ adapter: createPrismaAdapter() })` from `common/functions/prisma-adapter.ts`, which mirrors `PrismaService` (`POSTGRES_PRISMA_URL`, else host/port + SSL). Don't build a `PrismaPg` from `DATABASE_URL` directly.
+* Document new vars in `config/common.env.example` when the value is the same in every environment, `config/<ENV>/.env.example` of each environment that uses it (`local` → `config/local/`, `dev` → `config/dev/`, etc.) when it differs per environment.
 
 ### File storage
 
