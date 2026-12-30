@@ -13,6 +13,7 @@ export const isDev = process.env.ENVIRONMENT === 'development'
 
 export const serverPrefix = process.env.SERVER_PREFIX ?? ''
 export const port = process.env.PORT;
+export const corsAllowedOrigins = process.env.CORS_ALLOWED_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? []
 
 export const swaggerEnabled = process.env.SWAGGER_ENABLED === 'true'
 

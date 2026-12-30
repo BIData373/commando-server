@@ -1,5 +1,6 @@
 import { OnGatewayConnection, OnGatewayDisconnect, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets'
 import { Server, Socket } from 'socket.io'
+import { corsAllowedOrigins } from '../common/consts/env'
 import { resolveUser } from '../common/functions/auth'
 import { PrismaService } from '../common/prisma.service'
 import { viewerTypes } from '../entities/permission/consts/permission-types'
@@ -9,7 +10,7 @@ import { SOCKET_UPN } from './consts/socket-data'
 import { SocketEventType } from './types/socket-event-type.enum'
 
 
-@WebSocketGateway({ cors: { credentials: true, origin: true } })
+@WebSocketGateway({ cors: { credentials: true, origin: corsAllowedOrigins.length > 0 ? corsAllowedOrigins : true } })
 export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   private readonly server: Server

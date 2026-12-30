@@ -8,7 +8,7 @@ import { Logger } from 'pino-nestjs';
 import 'reflect-metadata';
 import { version as swaggerUiVersion } from 'swagger-ui-dist/package.json';
 import { AppModule, openApiRoute } from './app.module';
-import { isDev, isVercel, port, serverPrefix, ssoEnabled, swaggerEnabled, useRedis } from './common/consts/env';
+import { corsAllowedOrigins, isDev, isVercel, port, serverPrefix, ssoEnabled, swaggerEnabled, useRedis } from './common/consts/env';
 import { staticTokenHeader } from './common/consts/headers';
 import { ErrorDto } from './common/dto/response/error-dto-mixin.dto';
 import { SocketEventDto } from './socket/dto/socket-event.dto';
@@ -27,6 +27,9 @@ async function bootstrap() {
         credentials: true,
         ...(isDev && ssoEnabled && {
           origin: (origin, callback) => callback(null, origin ?? false)
+        }),
+        ...(corsAllowedOrigins.length > 0 && {
+          origin: corsAllowedOrigins
         })
       }
     }
